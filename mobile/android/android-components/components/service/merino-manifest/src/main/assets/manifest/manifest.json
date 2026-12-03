@@ -91,7 +91,7 @@
         0
       ],
       "url": "https://www.amazon.com/",
-      "title": "Amazon.com",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -427,7 +427,7 @@
       ],
       "url": "https://www.shopify.com/",
       "title": "Shopify: The All-in-One Commerce Platform for Businesses - Shopify",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6c07269a1a0e65019bee36f27a318ea11481f1441f9a42c4c4ededb977d9dc1a_3131.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/bd1d12eb43505b9c27597a3cbe4e8b7890fb79be5a14a7c4570373810affd2bd_3400.oct"
     },
     {
       "rank": 38,
@@ -439,8 +439,8 @@
         0
       ],
       "url": "https://www.paypal.com/",
-      "title": "Pay, Send and Save Money with PayPal | PayPal US",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/eef960bbb6256de1e65f518e230bee7b073f030d5957bd18ba48d6e03237b6d3_2252.png"
+      "title": "paypal.com",
+      "icon": ""
     },
     {
       "rank": 39,
@@ -493,8 +493,8 @@
         0
       ],
       "url": "https://www.theguardian.com/",
-      "title": "Latest news, sport and opinion from the Guardian",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6df36ad9a79866d419c73bbf94be4570fa025203cdd43f49a750b4d6d2b3b3de_411.svg"
+      "title": "Theguardian",
+      "icon": ""
     },
     {
       "rank": 43,
@@ -765,7 +765,7 @@
       ],
       "url": "https://bloomberg.com/",
       "title": "Bloomberg",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3c7007a4baf73a9027bc870efa5d196a3ee04b1a82870dc66a7a97743abca77b_3417.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e815280dd737971700564e9558225d5d756b63a57802f041e71879123f50231a_3403.png"
     },
     {
       "rank": 64,
@@ -1046,7 +1046,7 @@
         0
       ],
       "url": "https://shop.app/",
-      "title": "We ran into an issue - Shop",
+      "title": "Shop - Shopping designed around you",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/572faedc3eab8519ac4c403876b21bbe6752845b6a0aae4db39564d76c52b7a6_4003.png"
     },
     {
@@ -1103,30 +1103,17 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/54bdc40da47673622e277d680dd6e45ba37430f47274ec27dc4caca7413a1139_1627.png"
     },
     {
-      "rank": 90,
-      "domain": "sagepub",
-      "categories": [
-        "Education"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.sagepub.com/",
-      "title": "Sage - a global academic publisher of educational resources | Home",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9cf468f3f4eeac05113e7b819a05535bc92e3d8ae54c93016e9b45458a8d495c_4147.png"
-    },
-    {
       "rank": 91,
       "domain": "telegraph",
       "categories": [
         "News & Media"
       ],
       "serp_categories": [
-        0
+        14
       ],
-      "url": "https://www.telegraph.co.uk/",
+      "url": "https://telegraph.co.uk/",
       "title": "Telegraph",
-      "icon": ""
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/77420c10134e6c20c868c0f265bc5124875069487536abcac45b4f28364737aa_2176.webp"
     },
     {
       "rank": 92,
@@ -1263,6 +1250,19 @@
       "url": "https://www.yelp.com/",
       "title": "yelp.com",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/87475e1d29fde7e5aa05422fda2010e2f2d39055cf1c9b12b9451748737ccd6d_21144.png"
+    },
+    {
+      "rank": 104,
+      "domain": "itch",
+      "categories": [
+        "Gaming"
+      ],
+      "serp_categories": [
+        12
+      ],
+      "url": "https://itch.io/",
+      "title": "Download the latest indie games - itch.io",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7d4ed9a969062044d1fc3d0c81d80c94e311eb2a6cd0fb1fba6f4b61917057b5_3161.png"
     },
     {
       "rank": 105,
@@ -1666,7 +1666,7 @@
         0
       ],
       "url": "https://www.hilton.com/",
-      "title": "Hilton Page Reference Code",
+      "title": "Hilton",
       "icon": ""
     },
     {
@@ -1721,7 +1721,7 @@
       ],
       "url": "https://www.crazygames.com/",
       "title": "Free Online Games on CrazyGames | Play Now!",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/58ecc0432774437b9e86fba066abeebce7bd452de82b68021b1ee87e7c7721b0_6707.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/24fb39a86d00e08be506d75f49ed80f829e35279af34830f1f97e6234bc39ad6_41263.png"
     },
     {
       "rank": 150,
@@ -1815,7 +1815,7 @@
         0
       ],
       "url": "https://www.jw.org/",
-      "title": "Jehovah\u2019s Witnesses\u2014Official Website: jw.org | English",
+      "title": "Jw",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b2d73a848a6e83941f5c21c7140b422672f158b931673b2da5fbeedb7ab9f23d_4050.png"
     },
     {
@@ -1830,20 +1830,6 @@
       "url": "https://www.ultimate-guitar.com/",
       "title": "ULTIMATE GUITAR TABS - 1M+ songs catalog with free Chords, Guitar Tabs, Bass Tabs, Ukulele Chords and Guitar Pro Tabs!",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5b68ebf4ecfe98516f32f9a39e9dc172e38ff6585adabf7d36cad5fe9bdc7b81_3108.png"
-    },
-    {
-      "rank": 162,
-      "domain": "lichess",
-      "categories": [
-        "Gaming",
-        "Hobbies & Interests"
-      ],
-      "serp_categories": [
-        12
-      ],
-      "url": "https://lichess.org/",
-      "title": "lichess.org \u2022 Free Online Chess",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/998732a91050f8a56ebf2698beda4fdf04da417881faa3ed3357dfa69facb171_703.svg"
     },
     {
       "rank": 163,
@@ -2207,7 +2193,7 @@
         0
       ],
       "url": "https://www.fidelity.com/",
-      "title": "Fidelity Investments: Invest, Trade, Plan for Retirement &amp; Build Wealth",
+      "title": "Fidelity Investments: Invest, Trade, Plan for Retirement, and Build Wealth",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b49a9bca6908b2cb5f35cb1681b214664672462d4ea1a35331f970deb3ef4987_1500.oct"
     },
     {
@@ -2236,20 +2222,6 @@
       "url": "https://www.ticketmaster.com/",
       "title": "Ticketmaster",
       "icon": ""
-    },
-    {
-      "rank": 203,
-      "domain": "squareup",
-      "categories": [
-        "Business",
-        "Economy & Finance"
-      ],
-      "serp_categories": [
-        4
-      ],
-      "url": "https://squareup.com/",
-      "title": "Power your entire business | Square",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0963386166213f2d1c9c4c0c08d0f02738a38603b248687f7ffa290ebb2ce811_2465.png"
     },
     {
       "rank": 204,
@@ -2545,19 +2517,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/123d8d87d0decbe9d4611dcd9daba4f39c9870fa6b848754d998d581c5b6af27_13448.png"
     },
     {
-      "rank": 234,
-      "domain": "illinois",
-      "categories": [
-        "Educational Institutions"
-      ],
-      "serp_categories": [
-        6
-      ],
-      "url": "https://illinois.edu/",
-      "title": "Illinois",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ae14db859949d33027186e167613d76b04aef468132b2ae52ba1a94f366ba6a9_1197.png"
-    },
-    {
       "rank": 235,
       "domain": "usc",
       "categories": [
@@ -2715,7 +2674,7 @@
       ],
       "url": "https://nextdoor.com/",
       "title": "Nextdoor",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/27bd41fc4198694d0befb84b2a0ef1d4fb5a3e6390f3848edd7e2803bd3c913f_2852.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/201146d56f61223e848a6d4db5761401e287c0e4063ab11d980e160579264b75_3779.png"
     },
     {
       "rank": 251,
@@ -2782,7 +2741,7 @@
       ],
       "url": "https://glassdoor.com/",
       "title": "Security | Glassdoor",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2ddeba06aec4e3b3f2f4e83d6f1c42babaa421aee8ab98e80902512be653b66d_472.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dba13fd3473d59e7dd6661c05a794c1044f85354706cc9ebd1104ab8d818842f_464.webp"
     },
     {
       "rank": 256,
@@ -2941,7 +2900,7 @@
       ],
       "url": "https://www.dictionary.com/",
       "title": "Meanings & Definitions of English Words | Dictionary.com",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fedd3c186e3f32f5baa3b55e35e83c6a145af6508f221b6b1e6cff82f9c99cc4_2762.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5e190234e8b65b5492c3f2ee033fa48f033f4f88ed75c2dd56ff6a2e3034710c_1272.svg"
     },
     {
       "rank": 270,
@@ -3390,20 +3349,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d0b1d1b2a2f4e6ff35294ee5914e3985cea4d96e36d100a0586c9f487ebd6a8b_1272.oct"
     },
     {
-      "rank": 308,
-      "domain": "uniqlo",
-      "categories": [
-        "Clothing",
-        "Ecommerce"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.uniqlo.com/",
-      "title": "Women's, Men's and Kids' Clothing & Accessories | UNIQLO US",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/08c068d858e45c660080dc27015af6e10141137e4ee43007745b1179d2ae7954_1038.png"
-    },
-    {
       "rank": 309,
       "domain": "carfax",
       "categories": [
@@ -3644,7 +3589,7 @@
         0
       ],
       "url": "https://www.gmu.edu/",
-      "title": "George Mason University | A Top 50 Public R1 Research University",
+      "title": "A Top 50 Public R1 Research University | George Mason University",
       "icon": ""
     },
     {
@@ -3675,6 +3620,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/88b8d3f29c795c7d1e87130aa250401c018de227810e3edb08412491e0556eb8_3113.png"
     },
     {
+      "rank": 336,
+      "domain": "gamestop",
+      "categories": [
+        "Ecommerce"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://www.gamestop.com/",
+      "title": "Consoles, Collectibles, Video Games, and More \u2013 Buy, Sell or Trade | GameStop",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7cec81996be8b633761e26d02fa29a16ec11a3cc3739f78f071f8c0ac5e507c3_6687.png"
+    },
+    {
       "rank": 337,
       "domain": "progressive",
       "categories": [
@@ -3697,8 +3655,8 @@
         0
       ],
       "url": "https://www.trulia.com/",
-      "title": "Trulia: Real Estate Listings, Homes For Sale, Housing Data",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b05ff3545cc351f725b44f205d7a3e24ae691c1659a2abdd0003d14325e40597_20215.png"
+      "title": "Trulia",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a3f04c1b89f78bcc2d98245928f2865c9786418626698093d3bf708cb85463ae_2193.png"
     },
     {
       "rank": 340,
@@ -3739,7 +3697,7 @@
       ],
       "url": "https://www.dickssportinggoods.com/",
       "title": "Site Unavailable",
-      "icon": ""
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5288af1e2e7e156a34340e899ddb714605d4eaa603102fa81ab45cdfce5f1e00_585.ico"
     },
     {
       "rank": 344,
@@ -3970,7 +3928,7 @@
         0
       ],
       "url": "https://www.michaels.com/",
-      "title": "Arts & Crafts, Frames, Seasonal D\u00e9cor | DIY & Inspiration | Michaels",
+      "title": "Michaels",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7e0e85a0df65e47bab1bc0019473171fbfb7f5006332e99ac09007e55f774840_1955.png"
     },
     {
@@ -4038,8 +3996,8 @@
       "serp_categories": [
         0
       ],
-      "url": "http://www.bricklink.com/",
-      "title": "Bricklink",
+      "url": "https://maintenance.bricklink.com/",
+      "title": "BrickLink - Buy and sell LEGO Parts, Sets and Minifigures",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5ad5a5f12148028ff881bb6ef98591d14196ac90acbf4a2294615a02c8871a02_15406.ico"
     },
     {
@@ -4631,8 +4589,8 @@
         0
       ],
       "url": "https://247sports.com/",
-      "title": "College Sports News and Recruiting",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c1255da4ef3fd7043d0932f94d7241c2988f179df9bf56466ecdedeb6ba1a2eb_10880.webp"
+      "title": "247Sports - College Sports News and Recruiting",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/510dd284c5a9ece63a175f92d6ed1ab3fb052ed47d917b068edd78179da40f05_18763.png"
     },
     {
       "rank": 428,
@@ -4781,8 +4739,8 @@
         0
       ],
       "url": "https://www.powerschool.com/",
-      "title": "Home | PowerSchool",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4d7e0d2514665db3c1870e2afbbec11409f24333e14f8dcbd03847aaaa0323af_2028.svg"
+      "title": "Powerschool",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/33f7e14d10ab7f149b9d26a6ebbadc39fd5e43cef7da3375c9082d1bbfb319e3_3092.png"
     },
     {
       "rank": 442,
@@ -4795,8 +4753,8 @@
         0
       ],
       "url": "https://ici.radio-canada.ca/",
-      "title": "Radio-Canada.ca | Information, radio, t\u00e9l\u00e9, sports, art",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/8cd8d342036e2d4cac8d6831a3892f8643692b37599054e5dcf374e7b96253f6_15086.oct"
+      "title": "Radio-Canada | Information, radio, t\u00e9l\u00e9, sports, art",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dbcb3bb33f757a6d1f7664ef8390fe99b4958b6263c674176114d22f67ada1f1_4015.png"
     },
     {
       "rank": 443,
@@ -4812,20 +4770,6 @@
       "url": "https://www.delish.com/",
       "title": "Recipes, Party Food, Cooking Guides, Dinner Ideas - Delish.com",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/09bc6221957445cce8038e35e4d376dca0c57b24613f6d373acda35a9bf35f95_2297.png"
-    },
-    {
-      "rank": 444,
-      "domain": "flightrising",
-      "categories": [
-        "Forums",
-        "Gaming"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www1.flightrising.com/",
-      "title": "Home | Flight Rising",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/edf7c3d4f92cbbb4239856201b6ad79484449e73774f8bc66b713e874869faa9_24838.ico"
     },
     {
       "rank": 445,
@@ -5014,7 +4958,7 @@
         0
       ],
       "url": "https://www.telus.com/",
-      "title": "Phones, Internet and TV on the most-awarded network | TELUS",
+      "title": "Black Friday 2026 | Phones, Plans, Internet & TV | TELUS",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dc862f96aeb35984e5d4fff1b6eccfb4386f93bfa50d0637d9cb4a200e75ed92_879.oct"
     },
     {
@@ -5122,7 +5066,7 @@
       ],
       "url": "https://www.grainger.com/",
       "title": "Whoops, we couldn't find that.",
-      "icon": ""
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a7ff1adfa3b406a8c4c9bb8f415b0b8ffdf82f20786bbb02cee46a7725af8257_3067.png"
     },
     {
       "rank": 472,
@@ -5283,7 +5227,7 @@
         12
       ],
       "url": "https://pbskids.org/",
-      "title": "PBS KIDS",
+      "title": "Whoops! | PBS KIDS",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3a5449499e027745e3be6c64d37045370f5e54bfcf181b0ee323eece9ca0bd82_6780.oct"
     },
     {
@@ -5357,7 +5301,7 @@
       ],
       "url": "https://bigbadtoystore.com/",
       "title": "BigBadToyStore Challenge",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/197e904f04f79abf35e7c82b6ac511121a9e2497f0b6c4d64a42671887006ca4_185494.ico"
+      "icon": ""
     },
     {
       "rank": 494,
@@ -5531,7 +5475,7 @@
       ],
       "url": "https://www.thesaurus.com/",
       "title": "Synonyms and Antonyms of Words | Thesaurus.com",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c39592443d19054713f35f5bb92ec11d4adff6fe28c9d0024b8913117733897e_1758.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cc28bb0a966b394e6ccaffc3dbacda0af6095de80b84088cd49688a45736a1ff_1840.svg"
     },
     {
       "rank": 510,
@@ -5558,7 +5502,7 @@
         0
       ],
       "url": "https://www.procore.com/",
-      "title": "Construction Project Management Software | Procore",
+      "title": "Construction project management software | Procore",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/220397384a5e60142a0a73f99cb4f2879360df0a54e0268684980b87d61fcc59_3553.png"
     },
     {
@@ -5610,7 +5554,7 @@
         0
       ],
       "url": "https://www.mtb.com/",
-      "title": "Personal Banking | M&T Bank",
+      "title": "Personal & Business Banking Since 1856 | M&T Bank",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/acfa0cc8b42493333d9032c79e4d91d7bbdd40995a283a3945075da6fb2f3cfb_15822.ico"
     },
     {
@@ -5702,7 +5646,7 @@
       "serp_categories": [
         0
       ],
-      "url": "https://kantimehealth.net/",
+      "url": "https://www.kantimehealth.net/",
       "title": "KanTime-Login",
       "icon": ""
     },
@@ -5743,7 +5687,7 @@
         0
       ],
       "url": "https://www.kleinisd.net/",
-      "title": "Klein ISD | Excellence in Education",
+      "title": "Client Challenge",
       "icon": ""
     },
     {
@@ -5813,19 +5757,6 @@
       "url": "https://www.officedepot.com/",
       "title": "Office Depot OfficeMax | Official Online Store",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7a37cc2a7ae50a338cd015027a53bf2311787b775c2d5b2e5f601ccc290b0857_556.webp"
-    },
-    {
-      "rank": 543,
-      "domain": "hsn",
-      "categories": [
-        "Ecommerce"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.hsn.com/",
-      "title": "HSN | Shop HSN \u00ae For Daily Deals & Top Brands At The Official Site | HSN",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/155eaf540b2032ea69160ac9d499ad9e6f6c1d03905b8fcef2fc4167a65256d3_5139.png"
     },
     {
       "rank": 544,
@@ -5933,7 +5864,7 @@
       ],
       "url": "https://www.myon.com/",
       "title": "myON\u00ae",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/19847d098366e8844d83f0f409d9fa03424478a21fcb2f8a302998c19e9e3d26_2763.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b2726b1ca7e3a2e6a8a79f3be0c9ad04d9818a872d1fe6487a4317484c19be05_1965.svg"
     },
     {
       "rank": 556,
@@ -6120,7 +6051,7 @@
       ],
       "url": "https://www.llbean.com/",
       "title": "Llbean",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a30960aee923610100340a788fac838caeab048726d62b21d3e68532601707db_10990.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/85bb927f1c2c305e6f7b3e2dff98016455aad1a3ea14932391a3e6ebf739c623_11954.png"
     },
     {
       "rank": 573,
@@ -6146,7 +6077,7 @@
       ],
       "url": "https://www.ncl.com/",
       "title": "Vacation Cruises \u2013 Experience Norwegian Cruise Line | NCL",
-      "icon": ""
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0a87a284c5298d43deeae01cc40f68fc5b7feee6001d6f28cde8a0b4565ae607_7143.svg"
     },
     {
       "rank": 576,
@@ -6563,9 +6494,9 @@
         "Ecommerce"
       ],
       "serp_categories": [
-        13
+        0
       ],
-      "url": "https://ashleyfurniture.com/",
+      "url": "https://www.ashleyfurniture.com/",
       "title": "Ashleyfurniture",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/437390b5e80e65ad44d0ee6eeef03894d84f4e77536d1001d42fd6353a2c4776_375.oct"
     },
@@ -6968,7 +6899,7 @@
       ],
       "url": "https://www.ledevoir.com/",
       "title": "Le Devoir | Nouvelles, politique, \u00e9conomie, culture et chroniques",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1c97921b5cea480b0fbd2213c0dbc761e311d077b40cd39317470b3718575b0b_2299.png"
+      "icon": ""
     },
     {
       "rank": 655,
@@ -7536,19 +7467,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/384d7e0d116d2c38f9f267c4d275549b41d49a0f13346c57a67c471492bb59b0_1998.webp"
     },
     {
-      "rank": 711,
-      "domain": "99searchengines",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.99searchengines.com/",
-      "title": "99 Search Engines",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e321da6ac9a81cb200a6e446f0933691dde8f5feaf05770a7303719a2adcc04f_13574.png"
-    },
-    {
       "rank": 712,
       "domain": "9to5mac",
       "categories": [
@@ -7559,7 +7477,7 @@
       ],
       "url": "https://9to5mac.com/",
       "title": "9to5Mac - Apple News & Mac Rumors Breaking All Day",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/64232121c9684a49e7af4f058ff05b6d31fbe4ee72ce47c92ae8740be9247aaa_5626.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/813d10bb8968c1548908a58388b6ec2f3da3b8e8716d000fa3d218b5c51cf6d0_5440.webp"
     },
     {
       "rank": 713,
@@ -7702,7 +7620,7 @@
       ],
       "url": "https://aethermug.com/",
       "title": "Aether Mug",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fb21a404d33475628a658cabf507de57e54b08042323a47a06771b5c250d77f1_2569.svg"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ebe96373566c9c69c3400498aef460879d17a0584801de20971afd2d619cebc3_3883.svg"
     },
     {
       "rank": 729,
@@ -7757,19 +7675,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4f469297aca770e15c7097b3dd6ae3e2de7bfd01bac4e9063c1e9699a8ee8683_1268.png"
     },
     {
-      "rank": 734,
-      "domain": "agenciasinc",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.agenciasinc.es/",
-      "title": "SINC",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1c31d797189b6125f042f905b10e2de8bcb69453365459b7bb0f1ff1822f25be_6389.png"
-    },
-    {
       "rank": 737,
       "domain": "ahmedabadmirror",
       "categories": [
@@ -7806,7 +7711,7 @@
       ],
       "url": "https://www.ajc.com/",
       "title": "Atlanta news, Georgia news, Breaking news from The Atlanta Journal-Constitution - AJC.com",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/26431eb35d27170ef6dfb234902f4cf3b19b9c0b097204131a8b3737986ba459_1986.svg"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/de65537c56310db7bfd4ac10de3d89774035a5b5465e80d9a5ddbfdc402c4f81_1990.svg"
     },
     {
       "rank": 741,
@@ -7909,7 +7814,7 @@
         0
       ],
       "url": "https://www.amazon.ca/",
-      "title": "Amazon.ca",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -7922,7 +7827,7 @@
         0
       ],
       "url": "https://www.amazon.co.jp/",
-      "title": "Amazon | \u672c, \u30d5\u30a1\u30c3\u30b7\u30e7\u30f3, \u5bb6\u96fb\u304b\u3089\u98df\u54c1\u307e\u3067 | \u30a2\u30de\u30be\u30f3",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -7935,7 +7840,7 @@
         0
       ],
       "url": "https://www.amazon.co.uk/",
-      "title": "Amazon.co.uk",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -7948,7 +7853,7 @@
         0
       ],
       "url": "https://www.amazon.com.au/",
-      "title": "Server Busy",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -7961,7 +7866,7 @@
         0
       ],
       "url": "https://www.amazon.com.br/",
-      "title": "Amazon.com.br",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -7974,7 +7879,7 @@
         0
       ],
       "url": "https://www.amazon.com.mx/",
-      "title": "Amazon.com.mx",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -7987,7 +7892,7 @@
         0
       ],
       "url": "https://www.amazon.de/",
-      "title": "Amazon.de: G\u00fcnstige Preise f\u00fcr Elektronik & Foto, Filme, Musik, B\u00fccher, Games, Spielzeug & mehr",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -8000,7 +7905,7 @@
         0
       ],
       "url": "https://www.amazon.es/",
-      "title": "Amazon.es",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -8013,7 +7918,7 @@
         0
       ],
       "url": "https://www.amazon.fr/",
-      "title": "Amazon.fr",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -8026,7 +7931,7 @@
         0
       ],
       "url": "https://www.amazon.in/",
-      "title": "Amazon.in",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -8039,7 +7944,7 @@
         0
       ],
       "url": "https://www.amazon.it/",
-      "title": "Amazon.it",
+      "title": "Amazon",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d_15086.ico"
     },
     {
@@ -8186,19 +8091,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/18e9275bd10e53a256e1f67d28ca8b25c36d35bacddf617f5d34a032d3653a28_1624.png"
     },
     {
-      "rank": 778,
-      "domain": "everyeye",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://anime.everyeye.it/",
-      "title": "Everyeye Anime - Fumetti, Cartoni e Comics",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a12aab9308ba3594d71f213a84d4ad7017f0cdf56d3a03bee9aa95ed171c767a_4628.png"
-    },
-    {
       "rank": 779,
       "domain": "annabelle",
       "categories": [
@@ -8207,9 +8099,9 @@
       "serp_categories": [
         0
       ],
-      "url": "https://annabelle.ch/",
-      "title": "One moment, please...",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e2f49fdc2bd0b726fd22ec206b2a8b14c117585cbcaa2874cc08c8db7bd04e83_7406.ico"
+      "url": "https://www.annabelle.ch/",
+      "title": "F\u00fcr alles, was wir sind - annabelle",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1c5a38b5a6c07de75390401fde74e8931a948210e9abf701a7887133c0e43223_2257.png"
     },
     {
       "rank": 780,
@@ -8467,9 +8359,9 @@
       "serp_categories": [
         0
       ],
-      "url": "https://as.com/",
-      "title": "as.com",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cfcd5252e7b677bb5a953b216d2d73a71a447d0dc22ceff05f39daa91bd74a46_5570.png"
+      "url": "https://en.as.com/",
+      "title": "AS USA | Soccer, NFL, NBA, MLB, golf, latest news and more",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c2c04f49586d5100c1b11466faea31ce38a4559085f07d472d9b6375622493e0_3119.svg"
     },
     {
       "rank": 810,
@@ -8639,19 +8531,6 @@
       "url": "https://austin.eater.com/",
       "title": "Eater Austin",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1662fccd0d8d3df1230ebfc35ea26d18455ad24f95e1480394ab08c6d5148b12_8508.png"
-    },
-    {
-      "rank": 827,
-      "domain": "everyeye",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://auto.everyeye.it/",
-      "title": "Everyeye Auto - Tecnologia e Motori",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6146b24ae44bfb1c10491ee6895d9e83066b46b91d5bc2604322f99fb42df5cc_4359.png"
     },
     {
       "rank": 828,
@@ -8845,7 +8724,7 @@
         0
       ],
       "url": "https://bakadesuyo.com/",
-      "title": "Barking Up the Wrong Tree - Homepage",
+      "title": "Eric Barker | Barking Up The Wrong Tree",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/835f9e5eac14549f70ea2338ed342676cde5f282519e87b77cc17eb87ba4e72d_9214.webp"
     },
     {
@@ -8873,19 +8752,6 @@
       "url": "https://www.barandbench.com/",
       "title": "Legal News India | Supreme Court of India, High Court, Law Firm, Law School News, Latest Legal Updates",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1b15257c53428e43bc73f4f85a21cfc5ce722c6d2e4cfc8f11539aab1aa7324d_7913.ico"
-    },
-    {
-      "rank": 847,
-      "domain": "barcelonasecreta",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://barcelonasecreta.com/",
-      "title": "Barcelona Secreta | Los mejores planes de Barcelona",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c06af44de1c0e8098f5090e772ec1cce6ace0bdd9bda54f9b5f2d5c57dce68aa_8085.png"
     },
     {
       "rank": 848,
@@ -9223,7 +9089,7 @@
         17
       ],
       "url": "https://bleacherreport.com/",
-      "title": "Bleacher Report | Sports. Highlights. News. Now.",
+      "title": "Bleacher Report | Fans Make It Sports | Sports. Highlights. News. Now.",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dd8a8565666a738e84867d663082fb4b1feed71f317c6cba59262dc02b6cc3a0_6586.png"
     },
     {
@@ -9653,7 +9519,7 @@
       ],
       "url": "https://www.businessinsider.de/",
       "title": "Aktuelle News von Business Insider Deutschland",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/973f6ebd51aaee044946d3834ae95fe99a0c71e9d09ffe24e45abad437e7dbb6_734.svg"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/230101d83496ec06692601ccb538f2bb9142e8db85dbf3e4b97bac0cc26339c8_878.svg"
     },
     {
       "rank": 931,
@@ -9692,7 +9558,7 @@
       ],
       "url": "https://www.businesspost.ie/",
       "title": "Business Post - Independent journalism every day",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f216791c9544ba47a4888d3bbbefa9c1f71b388b601aff9860b109b3d8a5a966_3532.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6ff981c359ff42b5771a480b538d44f2fe99214ebcce5f960b99bdc0fb63e2ea_3458.webp"
     },
     {
       "rank": 936,
@@ -9756,8 +9622,8 @@
         12
       ],
       "url": "https://cadenaser.com/",
-      "title": "cadenaser.com",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0efac3fd052ac64deb542aee6401dfc3f917d2757b4dcbbc788306084c0c3482_2417.png"
+      "title": "Cadena SER: noticias, radio online y podcast",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3f9158b7e1e0131f535ac54d2e207d8774928a054501c2184edba4bd68258f01_919.png"
     },
     {
       "rank": 942,
@@ -9834,8 +9700,8 @@
         0
       ],
       "url": "https://www.canadianliving.com/",
-      "title": "Canadian Living | Recipes and Lifestyle for Canadian Women",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0656f420a03293826ad5b2c1e8b3dac24bd31b963fa972b3d7eac9264dc56117_2976.png"
+      "title": "Recipes and Lifestyle for Canadian Women | Canadian Living",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7d50bc6f17d0195f7c577e52704a580d86d86b9a779051d977f13d9abe164efe_13756.svg"
     },
     {
       "rank": 952,
@@ -9873,8 +9739,8 @@
         0
       ],
       "url": "https://www.capital.de/",
-      "title": "Please wait/Bitte warten",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cff0989431702b5ead93387dd18f048c89a30acd5f1e0ce4d97a997a9b3e8b6c_67646.oct"
+      "title": "Wirtschaft ist Gesellschaft - Capital.de",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/30d87267a443e1ec22eb50709c0b398e67076d622c0817d08e62fa459a582b65_642.svg"
     },
     {
       "rank": 955,
@@ -9953,19 +9819,6 @@
       "url": "https://cardinalnews.org/",
       "title": "Cardinal News | Virginia news, politics, weather and sports",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cd56417827995649de9be04d39a80a676626c708ed19898c292ef7d485a7b41e_5778.webp"
-    },
-    {
-      "rank": 963,
-      "domain": "carrot2",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://search.carrot2.org/",
-      "title": "Carrot2 search results clustering engine",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c96b7d6e27a92e76afff8b9f1e514032a8a9262e440ceabb11626feadc765e20_15086.ico"
     },
     {
       "rank": 964,
@@ -10069,7 +9922,7 @@
       ],
       "url": "https://www.chip.de/",
       "title": "CHIP \u2013 News, Tests, Downloads, Tech- & Verbraucherberatung",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/694785160bdee80835c1392a5cd5279296edf2cdfd7ba8b738956d175f33b6d6_1317.svg"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4805d8396427b373cc0c02cebf5770b885558717185a80e62ed4a76d125d2faa_1656.png"
     },
     {
       "rank": 975,
@@ -10096,19 +9949,6 @@
       "url": "https://www.cibotoday.it/",
       "title": "CiboToday - Notizie su cibo e dove mangiare",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/da0c86408ac35a6b6d3952017f60ea72510cb8787c3106ff69adbf070e98b689_19429.png"
-    },
-    {
-      "rank": 979,
-      "domain": "everyeye",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://cinema.everyeye.it/",
-      "title": "Everyeye Cinema - Film, Blu-Ray e Streaming",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dba7d71f69d6a472bd71eeb0c7b67a59ece12a4d271bc13b44c45faaf3b649a8_4783.png"
     },
     {
       "rank": 980,
@@ -10237,7 +10077,7 @@
         0
       ],
       "url": "https://www.cnbctv18.com/",
-      "title": "Business News Today Live: Latest Business & Stock Market News | Share Market Updates | CNBC TV18",
+      "title": "Business News Today, Share Market Investing, Breaking News, Sensex, Nifty, IPO & Economy | CNBC-TV18",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/24ac878fad0f7356c88be48a460d3e4d749a36d58898a968fcae1a7393ca4075_3153.ico"
     },
     {
@@ -10420,7 +10260,7 @@
       ],
       "url": "https://www.computerworld.com/",
       "title": "Computerworld",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4566f02ad6ef3c31694a429511f5f3d8b9fd6cd2bc108494107ea4fcc12b3b5c_4521.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/8eb2c08e29dd84435ca8255cc99ddc76f681123c3ca692c25b3514416fc3f1f9_9772.webp"
     },
     {
       "rank": 1015,
@@ -10692,7 +10532,7 @@
         0
       ],
       "url": "https://www.creativeboom.com/",
-      "title": "Art and design inspiration, advice and jobs | Creative Boom",
+      "title": "Art & Design News & Inspiration | Creative Boom",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2d331c6f1039664cd4def5023b0fba944edf2687651111158dcde1f9c3d84694_16891.png"
     },
     {
@@ -10796,7 +10636,7 @@
         0
       ],
       "url": "https://cuisine.journaldesfemmes.fr/",
-      "title": "Recette de cuisine : 63 000 recettes de cuisine fran\u00e7aise et du monde",
+      "title": "Recette de cuisine : 64 000 recettes de cuisine fran\u00e7aise et du monde",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3e06037fa565f71bf78d75c029efe529426e125c56f63da781d6b16adec41e2c_4517.png"
     },
     {
@@ -10875,7 +10715,7 @@
       ],
       "url": "https://www.currentaffairs.org/",
       "title": "Home \u2767 Current Affairs",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/67c6c73b3f8878f4a1a774e50dcc66230502aff15a09e3357153d7bb09a70355_37700.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dc2de49c02fb14522f08711dd1cf93acc6117ecf1bc2c6fc5d803267c0682044_37444.webp"
     },
     {
       "rank": 1054,
@@ -11047,19 +10887,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d0c5cb39a7f76947ed85fb22fa5a6cdee56d15b0a14e925673c90d1fc2cd7e36_2380.png"
     },
     {
-      "rank": 1070,
-      "domain": "euronews",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://de.euronews.com/",
-      "title": "Aktuelle Nachrichten kostenlos per Video-on-Demand | Euronews",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/48a60efb28f294b238bb34bf28bfc0893762529e42e97e70e6f3b4f24910c6b1_3504.png"
-    },
-    {
       "rank": 1071,
       "domain": "deadline",
       "categories": [
@@ -11136,6 +10963,19 @@
       "url": "https://decoracion.trendencias.com/",
       "title": "Decoraci\u00f3n e interiorismo. Decoesfera",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5c6cd2171b75bb9e978b27ccf219f01f4a136e406c723eecf07fd809329c0b14_1555.png"
+    },
+    {
+      "rank": 1078,
+      "domain": "defector",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://defector.com/",
+      "title": "Homepage | Defector",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4f9b8e2797d08b189f109cecef8e8fd30c2c916b294e61df807d462a4631e576_9210.webp"
     },
     {
       "rank": 1079,
@@ -11265,7 +11105,7 @@
       ],
       "url": "https://www.designboom.com/",
       "title": "designboom magazine | your first source for architecture, design & art news",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e5a2c934ec2c31aeacb9e3b396d4ac69f5a0b50556d8c10fba21f9d601a4ff93_4155.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5c6e509615819a503f12b7a54aa35bbc7d21f9796c85d15cabaa6f32676a9e2e_1030.webp"
     },
     {
       "rank": 1093,
@@ -11291,7 +11131,7 @@
       ],
       "url": "https://detektor.fm/",
       "title": "detektor.fm \u2013 Das Podcast-Radio",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f04b0544883c3e2f4b66a19f3c1d6b231ef19093408fc8bf3dbbfef1451355f3_2058.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4cf000781bad0d62aa4ed6e87e5b4a84c6f0b0b26f78a4f0e13633925ffe58ac_2028.webp"
     },
     {
       "rank": 1095,
@@ -11486,7 +11326,7 @@
       ],
       "url": "https://www.digit.in/",
       "title": "Digit: Technology Advice, Product Reviews, Latest News | Digit",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/564b3a2de0e757e01477bd3b446746dd4ad6e795c4bc10dccfeddcad45098a22_715.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/92569b8ab2d73a54233e8964235bf6332dab75c56a6d674d8af88f71e1cd83fa_1527.oct"
     },
     {
       "rank": 1112,
@@ -11551,7 +11391,7 @@
       ],
       "url": "https://www.dissapore.com/",
       "title": "Dissapore, niente di sacro tranne il cibo",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7f6f3387da8807b7faf18c86c5da7a2383e4d64435192453fccd6b75b0ff9efd_4063.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a99f6afc3473a0f6b81b490fc4248db1f92af254df4e0ffacf3ee6827b74d04d_3826.png"
     },
     {
       "rank": 1120,
@@ -11563,7 +11403,7 @@
         0
       ],
       "url": "https://dmnews.com/",
-      "title": "Direct Message News \u2014 Politics, read clearly.",
+      "title": "Direct Message News \u2014 What is underneath the noise",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/24e4fdaa70179ddf442b0c15e85baf0a1208b70bd39449934a80742954e315db_2378.webp"
     },
     {
@@ -11733,7 +11573,7 @@
       ],
       "url": "https://www.earthday.org/",
       "title": "Earth Day: The Official Site | EARTHDAY.ORG",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7d659bfe784eeb235b5f274882ce5055b799a8b0b199a73fc32522bec13cbd7c_8125.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ea91bd9e816fc47cab439288d1222414c5becbc24c40b78ddac021b4e7380979_5892.webp"
     },
     {
       "rank": 1140,
@@ -11866,6 +11706,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/be207d9fe3b1e2c191951f03239848f2403f1d853727e2b81dba14c711cedc5b_1004.png"
     },
     {
+      "rank": 1155,
+      "domain": "educationtimes",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://educationtimes.com/",
+      "title": "Education News, Exams, Courses & Careers | Education Times",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/908ccaf788696256155869bb186d787ed466d68aa51cf3242670443df88ad94f_12090.png"
+    },
+    {
       "rank": 1156,
       "domain": "edweek",
       "categories": [
@@ -11888,8 +11741,8 @@
         0
       ],
       "url": "https://efe.com/",
-      "title": "EFE - Agencia de noticias",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3631a0dfd3bdc9a31f6cd32ad1f1b5c7a4d3d691f7c129e4ea41f4377d0c52cb_3377.png"
+      "title": "Efe",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/57677de07919ebf8437ed532471f09c1573fc872787665eb5cd97f4a4fefb821_162.png"
     },
     {
       "rank": 1159,
@@ -11915,20 +11768,7 @@
       ],
       "url": "https://www.einfach-tasty.de/",
       "title": "Leckere Rezepte, Kochvideos & Food-Hacks | Einfach Tasty",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b15dbbf1041cac3a25b84d2a0de0108f4c5a90307134fde73433654f633a3082_100898.oct"
-    },
-    {
-      "rank": 1161,
-      "domain": "ekoru",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://ekoru.org/",
-      "title": "Ekoru - Every search helps remove plastic",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7b58af843329dff0ee0ca9ba6a813603d0f9e590f834cd2240211249f19a2515_21453.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/bb4e9c82e496db6cc8433a446f9b67e77a2bebff0ff2bd75b9964542dd704db1_879.png"
     },
     {
       "rank": 1162,
@@ -12032,7 +11872,7 @@
       ],
       "url": "https://electrek.co/",
       "title": "Electrek | EV and Tesla News, Green Energy, Ebikes, and more",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7548023d0a9a8946c95798fd908e5ac737264a18f2edd83a4c872971dfe6f86a_8234.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1c528e60bc7171098466e3bc115a76e3f67531594477c7200f99e5dcae1f16f4_9222.webp"
     },
     {
       "rank": 1170,
@@ -12412,19 +12252,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c6f7ee2cadae2e121342a8c4245141175bfe887776206deb17149d46cf3aa827_2238.oct"
     },
     {
-      "rank": 1206,
-      "domain": "euronews",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://es.euronews.com/",
-      "title": "Noticias de \u00faltima hora disponibles como v\u00eddeos a la carta gratuitos | Euronews",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/48a60efb28f294b238bb34bf28bfc0893762529e42e97e70e6f3b4f24910c6b1_3504.png"
-    },
-    {
       "rank": 1207,
       "domain": "gizmodo",
       "categories": [
@@ -12434,8 +12261,8 @@
         0
       ],
       "url": "https://es.gizmodo.com/",
-      "title": "Gizmodo en Espa\u00f1ol | Tecnolog\u00eda, ciencia y cultura digital",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9d699c81dcd59fe0134e6455067461d7f0a225aaef5dcd72abf6a9d39c1ed187_2310.svg"
+      "title": "Gizmodo",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/37af51d268401820f17dc7c8da751daf4fefa5d9509170ca29b7803b1f59afab_2650.webp"
     },
     {
       "rank": 1208,
@@ -12449,6 +12276,19 @@
       "url": "https://es.ign.com/",
       "title": "Ign",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/64180a5085f1285e0f83bd284f8c6dd3b5ac3ffd2dbb6b7559c794564699f66d_9953.png"
+    },
+    {
+      "rank": 1210,
+      "domain": "rollingstone",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://es.rollingstone.com/",
+      "title": "Inicio - Rolling Stone en Espa\u00f1ol",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/82773b420b4298a857a2c8747bd88866bb9b4e58a468ea955911e6d569481959_12453.png"
     },
     {
       "rank": 1212,
@@ -12568,19 +12408,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/afeeb2f461007d72e26a6ccc0d103501d6fb5c61fa1892e3fb52ab773d00f32f_2494.webp"
     },
     {
-      "rank": 1225,
-      "domain": "ethic",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://ethic.es/",
-      "title": "Ethic - Humanismo en tiempos inciertos",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ef9d985bc0893354af70d8c60e464ac6acc23cbc1ba5cbc70979007f0c60d99a_2586.jpeg"
-    },
-    {
       "rank": 1226,
       "domain": "etnownews",
       "categories": [
@@ -12698,19 +12525,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0e6ae6632514150741ba2eed7f75f2a5c8b50d9522af545964f33f3a01f1ba34_5647.png"
     },
     {
-      "rank": 1237,
-      "domain": "europapress",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.europapress.es/",
-      "title": "Europa Press | Agencia de noticias privada l\u00edder en Espa\u00f1a",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/78fb65cd55c217d49e2a5dcabf8140d135ef0a7efd64496f5dd38883f454c754_1948.svg"
-    },
-    {
       "rank": 1238,
       "domain": "eurozine",
       "categories": [
@@ -12735,19 +12549,6 @@
       "url": "https://evergreenreview.com/",
       "title": "Evergreen Review \u2013 Evergreen Review",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2f893f454f0b6ae299fb197a11ff3134c966640d6377565b3d841b00649b5a26_5233.png"
-    },
-    {
-      "rank": 1240,
-      "domain": "everyeye",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.everyeye.it/",
-      "title": "Videogiochi per PC e console - Everyeye.it",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/72338703465927b5a4f2271424a82da8463f59eb2c9e62b5b6e860c83364e03b_5341.png"
     },
     {
       "rank": 1241,
@@ -12851,7 +12652,7 @@
       ],
       "url": "https://www.expresscomputer.in/",
       "title": "Express Computer \u2013 India\u2019s Top IT & Enterprise Platform",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4416ba2a45fce3914000c3ed22d0d34a898cd8fc2c2711b1f09bb2239b6a437c_704.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1c649b5a62d13b8c2abcff69dccda4d3b2a982f1724c1c48cdc48c809967e2fa_849.png"
     },
     {
       "rank": 1252,
@@ -13023,19 +12824,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/01d79395cf32bda596972e721d224c9291fd3e1851c26a219808e5ba9df7e794_3510.svg"
     },
     {
-      "rank": 1270,
-      "domain": "feminisminindia",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://feminisminindia.com/",
-      "title": "Feminism In India | Intersectional Feminism \u2013 Desi Style!",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/64a250a21a58482a374b3e3a9484fc883c0293d1b26ee1f0e74536c84cc97d84_707.png"
-    },
-    {
       "rank": 1271,
       "domain": "femmeactuelle",
       "categories": [
@@ -13153,19 +12941,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2643e30b537c7e66b0f35aaafb43aeaddbad7796e88a79eca2f6de28727983b0_2238.webp"
     },
     {
-      "rank": 1281,
-      "domain": "findsoftware",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.findsoftware.com/",
-      "title": "Find Software",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/885366a633633f0408bc296a3236beca9fc59ab1af0a5758a858cf235e1b3a6c_1285.png"
-    },
-    {
       "rank": 1282,
       "domain": "finshots",
       "categories": [
@@ -13270,6 +13045,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cdd4ccac67e2a31ad06f66f474d088b2ee50c30574ef506611105a2c204bbb03_828.webp"
     },
     {
+      "rank": 1298,
+      "domain": "ndtv",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://food.ndtv.com/",
+      "title": "Ndtv",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/62815a40e350c3705eef641086f1865b5e641258959fed6cbcc7fed55d77e89d_4286.ico"
+    },
+    {
       "rank": 1301,
       "domain": "foodandwine",
       "categories": [
@@ -13346,19 +13134,6 @@
       "url": "https://forbes.es/",
       "title": "Forbes Espa\u00f1a: Nada personal, solo negocios - Forbes Espa\u00f1a",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f1f1642043142d2c8d8aa3403f39e4e177724aee1023eb260aa5cd627d15128e_1946.png"
-    },
-    {
-      "rank": 1309,
-      "domain": "forbes",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://forbes.it/",
-      "title": "Forbes Italia \u2014 Business, Lists, leader",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5f9c7b1155e8c845771f0f415ff085b9774240f1034d7275c375dd3152348ca9_1204.webp"
     },
     {
       "rank": 1311,
@@ -13489,7 +13264,7 @@
       ],
       "url": "https://www.foxnews.com/",
       "title": "Fox News - Breaking News Updates | Latest News Headlines | Photos & News Videos",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fac8707c24c73a31bcafde42bdc0c7ee0237eb1dd37fe09833cdca56b8ad2c4c_5474.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f848092ddc5ca450a0115cca3093d8dc1a4b5290a031ef00d50a5e12229c4117_9738.png"
     },
     {
       "rank": 1321,
@@ -13531,19 +13306,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/48a60efb28f294b238bb34bf28bfc0893762529e42e97e70e6f3b4f24910c6b1_3504.png"
     },
     {
-      "rank": 1324,
-      "domain": "fragdenstaat",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://fragdenstaat.de/",
-      "title": "FragDenStaat \u2013 Portal f\u00fcr Informationsfreiheit \u2013 FragDenStaat",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3f8bac3085a15c1015a3e8618d1dd73b7051c065c52500ccb1384fe8a39b838c_4213.png"
-    },
-    {
       "rank": 1325,
       "domain": "france24",
       "categories": [
@@ -13554,7 +13316,7 @@
       ],
       "url": "https://www.france24.com/",
       "title": "France24",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0e339506ee98fbfdcbee29992790132aa948a4be1ce07038814356619c9ece3f_2734.ico"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/274d8e91a5471bed87c013cc09acc07894ab560929ccbaaf8b9199a531d63186_2742.png"
     },
     {
       "rank": 1326,
@@ -13713,6 +13475,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/8c04527175c51ead69913a9ea20eaba5c865c976023a77ba00ebd391164a79be_10473.png"
     },
     {
+      "rank": 1341,
+      "domain": "frommers",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://www.frommers.com/",
+      "title": "Frommer's Travel Guides: Expert Trip Planning Since 1957 | Frommer's",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4fa5d8c6623e9cbf953d311273fe23d12b8ddae3c50352107c69ac124ea357a8_4398.png"
+    },
+    {
       "rank": 1342,
       "domain": "thehindu",
       "categories": [
@@ -13775,7 +13550,7 @@
       ],
       "url": "https://futurezone.at/",
       "title": "Futurezone",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a1a89ede00202d1b4bf96e6b609d8bc60ad1d2da7a8abba9d0fd19a05a7347f9_8706.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/18566692925cb984a8e09e792ff81c471963e80b98ac3402d8afa24bf54691eb_8532.webp"
     },
     {
       "rank": 1348,
@@ -13904,8 +13679,8 @@
         0
       ],
       "url": "https://gamergen.com/",
-      "title": "GAMERGEN : Maintenance du site",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9ae87ac6433b642879c01418381442f425af59d8bb996d49e14eb2f026ed316d_8424.png"
+      "title": "GAMERGEN : La r\u00e9f\u00e9rence de la high-tech et du jeu vid\u00e9o pour les joueurs et geeks sur consoles, PC et mobiles - GAMERGEN.COM",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cffdc7c386c2874920f6811fa16e4745df86a13a4a69794026d93874f4a0198e_14134.png"
     },
     {
       "rank": 1360,
@@ -14321,7 +14096,7 @@
       ],
       "url": "https://good-search.org/",
       "title": "GOOD \u2014 The Search engine for a better world",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9b1c6d8b3419fdda9e57f074204903927818671445b63a5737a94049639c0d3a_216267.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e7bde803333a94afd348cf01b7dba5fce50be245acd3a8430d4a252ee507c5eb_1549.svg"
     },
     {
       "rank": 1401,
@@ -14438,7 +14213,7 @@
       ],
       "url": "https://www.grazia.fr/",
       "title": "Grazia - Actualit\u00e9 mode, luxe, beaut\u00e9, people, lifestyle et food",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/237d50e262dd53f438f5ca7fe5dbedf25016729e4b40df7c3f4aec6b5d2f6e60_834.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a555cd7c4adbb57eefaff56829d373a0b9ffab99f365a3a96b23efa5e7a4f23b_824.webp"
     },
     {
       "rank": 1415,
@@ -14542,7 +14317,7 @@
       ],
       "url": "https://guiainfantil.com/",
       "title": "Guiainfantil",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/82f62cf5dcb6ecadf2bac190380ca4cc2532e5c37346a524f9c2566da878f656_22471.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3cd2d7481c42d44431cd95c01832dc1550df50fa0537360a926c73fe31786fb0_11257.png"
     },
     {
       "rank": 1424,
@@ -14685,7 +14460,7 @@
       ],
       "url": "https://www.harvard.edu/",
       "title": "Harvard University",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f05348bff46a41338362fb2fbe604e864d5e3f9709ba560ca8899e0ed4eaeca4_7540.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/96c6cf582525ffc6989281bc461d4e36e48df21081338900a34a125d6a566585_7826.webp"
     },
     {
       "rank": 1440,
@@ -14919,7 +14694,7 @@
       ],
       "url": "https://www.heraldscotland.com/",
       "title": "Scotland News, Politics, Sport, Events and Comment - The Herald",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/16262ab11e94da07f86c6826363ca2701856683aa8af8576aba9ce862e75f744_1964.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/57ba3d32f2a63799d0f396f66d629fc5dd57ae5cf96fbd8804bf9cabb4fc650a_5812.png"
     },
     {
       "rank": 1460,
@@ -14997,7 +14772,7 @@
       ],
       "url": "https://www.hilltimes.com/",
       "title": "People. Policy. Politics - The Hill Times",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4693b43f2a73b3ba3fdff1eb7ac88e19ac05a0b48ecb9cc28805d8b8f12a1eba_6478.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e88ebeaa454496e7474c883a3d301204eb13daff939bd34afcf1d51406b9c853_12179.png"
     },
     {
       "rank": 1467,
@@ -15360,8 +15135,8 @@
         0
       ],
       "url": "https://www.houseandhome.ie/",
-      "title": "Houseandhome",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/772a6fe1b14f5e99429751ff774e2fc0c31a6418fca1eb061cd2b8755720eab4_15086.ico"
+      "title": "Irish home design and interiors inspiration",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a9349dadc8aaf7b1c570340d1fcded5e2d0d9be51252fd8ea0ff3c40beaa9265_897.png"
     },
     {
       "rank": 1498,
@@ -15517,7 +15292,7 @@
       ],
       "url": "https://hyperallergic.com/",
       "title": "Hyperallergic",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4f81cd6c909db67379897eb42f63df09bc163663ab5fa136d0d58078a808745c_2672.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/52d33880e0218ed698dbf0d4ca135bec7edaba35f703c4e95239a8791ee627e7_9047.png"
     },
     {
       "rank": 1511,
@@ -15790,7 +15565,7 @@
       ],
       "url": "https://in.mashable.com/",
       "title": "Mashable India",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fecd55554f5277c5a1ea2ff060fbb6e74ac73426fb2b4eee8297223f8bba3a28_16172.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a28e270f7406515132e7593ce75270a8553af379d744d70e1892051be0c1dfdf_15872.webp"
     },
     {
       "rank": 1539,
@@ -15830,6 +15605,19 @@
       "url": "https://inc42.com/",
       "title": "Inc42: Latest Indian Tech & Startup News, Analysis & Stories",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c567a039495439e59b7fc95eb2439075d430826b9ba5ac4f4c86cf99e222f4d0_6708.png"
+    },
+    {
+      "rank": 1545,
+      "domain": "mongabay",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://india.mongabay.com/",
+      "title": "Environmental news and information in India - Landing",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4316ce3c7897ab703de77d2932db9ad1e56575a2856f473c458205b893113a17_4927.svg"
     },
     {
       "rank": 1547,
@@ -15934,19 +15722,6 @@
       "url": "https://www.infodata.ilsole24ore.com/",
       "title": "Info Data - Le notizie raccontate con i numeri",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/216de5a4738dbc0206a3d4f644ed6e5c7f6d716e71d36d671425b6e23273687c_32895.png"
-    },
-    {
-      "rank": 1559,
-      "domain": "infosalus",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.infosalus.com/",
-      "title": "Infosalus: Noticias de salud, enfermedades y nutrici\u00f3n",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a8fc9ac9b4dbd9aeb3911bf6a3118a39101b6287e452a45d5f95ccad84b51d73_5667.png"
     },
     {
       "rank": 1560,
@@ -16115,7 +15890,7 @@
       ],
       "url": "https://www.iodonna.it/",
       "title": "iO Donna: il femminile su moda beauty e benessere del Corriere della Sera",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6108f76ce92b1e8bc4f5c1c7aaafb5f1e56e0d1ab55085893b0d630e77dd2503_2845.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1218d438b8e282fb40486df441fa11d1d9785fde2b4da5ae94c2ded8cd2bdf12_2889.oct"
     },
     {
       "rank": 1581,
@@ -16128,7 +15903,7 @@
       ],
       "url": "https://www.iowapublicradio.org/",
       "title": "Iowa Public Radio: Your Trusted Source Of News & Music From Iowa & NPR | Iowa Public Radio",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/98d925cff42d6e7a6def3919a80b2b66bfe7a060ab56f409e9d660a921193378_7291.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ef50b766ffa5d37b121034fb535b9cd9f501dc08541d2d6d302b2b01c31e926b_7304.oct"
     },
     {
       "rank": 1582,
@@ -16222,32 +15997,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/657f68bfd98bbea2979035fdba943eb5c7c438c33f0ab9f586ca70692f647ab7_34494.ico"
     },
     {
-      "rank": 1590,
-      "domain": "irpi",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://irpimedia.irpi.eu/",
-      "title": "IrpiMedia",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/33583a0c2ebb389eddc4aa45df9dbb0850b50ec6507187a686f92adb21354b7e_2262.png"
-    },
-    {
-      "rank": 1592,
-      "domain": "euronews",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://it.euronews.com/",
-      "title": "Le ultime notizie e le notizie del giorno nei nostri video on demand gratuiti | Euronews",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/48a60efb28f294b238bb34bf28bfc0893762529e42e97e70e6f3b4f24910c6b1_3504.png"
-    },
-    {
       "rank": 1593,
       "domain": "itsnicethat",
       "categories": [
@@ -16322,7 +16071,7 @@
         0
       ],
       "url": "https://www.lemonde.fr/",
-      "title": "Client Challenge",
+      "title": "Acc\u00e8s restreint - Le Monde",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/60020297e849f118df6d6f305be9aad92280ba5abc2e4f6d25b93adeb1ba2de2_1890.png"
     },
     {
@@ -16401,7 +16150,7 @@
       ],
       "url": "https://www.joblo.com/",
       "title": "Joblo",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/49828dd8b2b2eb097d23804c322028b40ecdb6019053fce5777bd80abefd6165_7876.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/93ff7fff590f4a9a5db1fe1a14a158d70794902f872689ecfec49dd8e223021f_7662.webp"
     },
     {
       "rank": 1609,
@@ -16924,19 +16673,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2ba1655a1a839146a1e0776a6cb819fd11a273dcd08a38d68589b64d0ecddb98_2506.svg"
     },
     {
-      "rank": 1660,
-      "domain": "lasvolta",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://lasvolta.it/",
-      "title": "Casin\u00f2 non AAMS in Italia 2026: piattaforme di casin\u00f2 sicure per i giocatori italiani",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f41d79aa1d2f3b5b7fbcb61b711a7566e8b7cdb8e5a15653a9737cc23eb4463d_1859.svg"
-    },
-    {
       "rank": 1661,
       "domain": "latribune",
       "categories": [
@@ -17220,7 +16956,7 @@
       ],
       "url": "https://www.letemps.ch/",
       "title": "Le Temps: actualit\u00e9s et informations en Suisse et dans le Monde",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ffc3c1d2c86111e8f21ba5136a41e25c0596b6a0dd714db1a6238d8c940f50d1_8078.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6df609a537e8b4672713fd5bbff80c7ddae034ed21b1c7aad14bd59774e77392_16561.png"
     },
     {
       "rank": 1696,
@@ -17310,8 +17046,8 @@
         0
       ],
       "url": "https://www.lifegate.it/",
-      "title": "LifeGate - Notizie dal mondo della sostenibilit\u00e0",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/feb1819df8767c1a2b80ac19f7edebcc135aa5a29c18558548e60caaa4558687_128.webp"
+      "title": "Sostenibilit\u00e0, letta, cercata, ascoltata \u00b7 LifeGate Daily",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/028895df65cb3aa6a35edb0bc2e7fb9729d97230546203d9860fdbc7e4c71a28_674.webp"
     },
     {
       "rank": 1705,
@@ -17364,32 +17100,6 @@
       "url": "https://www.vox.com/",
       "title": "Vox",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0231ffd69a50956893bc799e788dc610a7036d990f44876a9106179d987aeca1_14472.png"
-    },
-    {
-      "rank": 1710,
-      "domain": "linkideeperlatv",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.linkideeperlatv.it/",
-      "title": "Link - Idee per la tv",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ac2ed16936633376f65df486051d0f75207e15ab4a1eec1ca2e49ddd41cbec99_32038.ico"
-    },
-    {
-      "rank": 1711,
-      "domain": "linkiesta",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.linkiesta.it/",
-      "title": "Homepage - Linkiesta.it",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0e105ec8f5ee034aaf5bb48bce1e22698fc900f5f51f5ad337cedf3b5919d2dd_9066.png"
     },
     {
       "rank": 1715,
@@ -17714,7 +17424,7 @@
       ],
       "url": "https://macleans.ca/",
       "title": "Macleans",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a07329e84bdd6513597cb1ce1712245676e035fed286c72273b542484433edc1_4610.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/37bc06b8436337d6cae058627472a99f45c33cb7a6a812fd20edb5b5cf284db2_2160.webp"
     },
     {
       "rank": 1742,
@@ -17728,19 +17438,6 @@
       "url": "https://madame.lefigaro.fr/",
       "title": "Mode, Beaut\u00e9, Recettes, Soci\u00e9t\u00e9, Horoscope, C\u00e9l\u00e9brit\u00e9s",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c6d85de75df64c8d5655ba68c106703c9da5f311995a927ff075bb69a1705b7e_1471.png"
-    },
-    {
-      "rank": 1743,
-      "domain": "madridsecreto",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://madridsecreto.co/",
-      "title": "Madrid Secreto | Los mejores planes de Madrid",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dff64b169902e92a694604f4d1910440587847e57c25db454bd8e6f1e34c310e_8226.png"
     },
     {
       "rank": 1746,
@@ -17805,7 +17502,7 @@
       ],
       "url": "https://makronom.de/",
       "title": "Makronom - Online-Magazin f\u00fcr Wirtschaftspolitik",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9f00dba8f7681c1695083fa6bd4ee0baf815e69c5341686b9edf3ba17cbab49b_798.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d2f7b22216d651986b65378974bae0cba624460085f66f20fb942bb48e036854_702.png"
     },
     {
       "rank": 1753,
@@ -18000,7 +17697,7 @@
       ],
       "url": "https://mashable.com/",
       "title": "Mashable",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d55bd3b97cb0aa3e5be6f4015c32d46e6637f59946d169e402799eb3c2a1b476_3724.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/59c7118a2ffc43369821959caba4ed6f67941e6de4aa14609df92edc3940ff36_3620.webp"
     },
     {
       "rank": 1770,
@@ -18104,7 +17801,7 @@
       ],
       "url": "https://mediasetinfinity.mediaset.it/",
       "title": "Mediaset Infinity: Guarda Gratis Programmi, Fiction e Dirette TV",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/32ea8ef6fc86604ad4f8536af75d51cc57e3f7d36da61ef1211c6004bd24a8e9_2576.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f4e12baa209c3ec882346612a1615809cb75f115e784679dc4b95012a6e6b288_2578.oct"
     },
     {
       "rank": 1779,
@@ -18741,7 +18438,7 @@
       ],
       "url": "https://www.moviepilot.de/",
       "title": "Moviepilot - Filme nach deinem Geschmack",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/8c8e0db06475903feae58062bc350788b7ed952d6b4ccec6fea467f820b973ca_1886.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/dcdf174fe92bff8811583e6e4e8e4a1369836cadfa093c43af57ea85a1908055_1834.webp"
     },
     {
       "rank": 1839,
@@ -18793,7 +18490,7 @@
       ],
       "url": "https://www.mtlblog.com/",
       "title": "MTL Blog",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5e17c3b74758072dcc7ba57ce257f9433a2ada169feeb4b298ba727ef45630e3_2014.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e7c937133c36b8bc391703197fc41a5ce9d3953d3e5d5fccd0d7e987d05e7c71_5626.png"
     },
     {
       "rank": 1844,
@@ -18884,7 +18581,7 @@
       ],
       "url": "https://www.rfi.fr/",
       "title": "Rfi",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1d67082ba83ea2640314aefb86fddb3d16ed264f0cdcb71141d6b7c2b6ce5836_18094.ico"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/288927686bacbfb2b0bd853860d491c69870ad7d1526e9131aaf51ad6d7dac54_778.png"
     },
     {
       "rank": 1853,
@@ -19013,7 +18710,7 @@
         0
       ],
       "url": "https://nationalgeographic.de/",
-      "title": "Nationalgeographic",
+      "title": "National Geographic",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b64f6796791e9262f8541f5dbba6ee477b68cd254754dfa2b81ef3711e25a4ff_330.svg"
     },
     {
@@ -19134,17 +18831,17 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5e77cae4a83ac049236ccb716bfcb3ac6f92746ce935e25943a4c12db42266f9_919.svg"
     },
     {
-      "rank": 1880,
-      "domain": "neevasearchengine",
+      "rank": 1878,
+      "domain": "ndtv",
       "categories": [
         "Inconclusive"
       ],
       "serp_categories": [
-        0
+        14
       ],
-      "url": "https://neevasearchengine.com/",
-      "title": "Real Money Casino Sites Canada - Best Gambling Sites 2026",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/50a8f2ae1acc60c0f2e1b003dbec41e9c0e2d1c589389e9447ee63b06002ba61_672.svg"
+      "url": "https://ndtv.com/",
+      "title": "Ndtv",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/62815a40e350c3705eef641086f1865b5e641258959fed6cbcc7fed55d77e89d_4286.ico"
     },
     {
       "rank": 1881,
@@ -19209,7 +18906,7 @@
       ],
       "url": "https://neurosciencenews.com/",
       "title": "Neuroscience News Science Magazine - Research Articles - Psychology Neurology Brains AI",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/26abc21d73cc24fa5c4e1473941708dd2669dc4cfd3bf9f60e3cc39be38e83dc_3558.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4d34e41ca90032f231bb735b9395302058d95f147170741ebfd7697874888f96_5450.jpeg"
     },
     {
       "rank": 1889,
@@ -19248,7 +18945,7 @@
       ],
       "url": "https://newmobility.com/",
       "title": "New Mobility - Wheelchair Culture & Lifestyle",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/bfc1e902e94cd9ae335fa7b68c208874acc49f188d99ab080dfc84ad31b1e95b_12649.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/85c718d1758d6401af1b30a83911926bd3411780fda1f4227794dcaa0fd87b51_15406.oct"
     },
     {
       "rank": 1894,
@@ -19381,19 +19078,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4c0b65516ef902a3874f24cb01aa0e086e9ca9ad9f9bd29711f540ef970aeba9_3774.ico"
     },
     {
-      "rank": 1910,
-      "domain": "newscientist",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.newscientist.com/",
-      "title": "New Scientist | Science news, articles, and features",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c4a051bbbcb95aa62769c1cced5e1cc4af4231fbc1bfa250af2095249f56a846_1541.svg"
-    },
-    {
       "rank": 1911,
       "domain": "newslab",
       "categories": [
@@ -19443,7 +19127,7 @@
       ],
       "url": "https://www.newstalk.com/",
       "title": "HOME | Newstalk",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0865f72fe61b61d835b4d37011a7b335794830b6fae320118882d2d350b8ebf5_1152.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/398817118f731c3844d3bbe58a189b6d77c31fe12487de904e6f54e906a1789e_1150.webp"
     },
     {
       "rank": 1915,
@@ -19558,7 +19242,7 @@
       "serp_categories": [
         0
       ],
-      "url": "https://nintenderos.com/",
+      "url": "https://www.nintenderos.com/",
       "title": "Nintenderos.com - Web sobre videojuegos Nintendo",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2f35425c1fc3f72f63c60544486069403ec938bbfa88e3654485cbd9ee91de69_15944.png"
     },
@@ -19898,7 +19582,7 @@
       ],
       "url": "https://observers.france24.com/",
       "title": "France24",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5d81a1203b3da429301221b65971f2552a479a21672d0baed24197c2232812ad_15086.ico"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/666d5a4b954243635c64a79663c754e2508d770a9e36bbaf581d438fb1368b7d_2715.png"
     },
     {
       "rank": 1957,
@@ -19976,7 +19660,7 @@
       ],
       "url": "https://okdiario.com/",
       "title": "Okdiario, el digital de Eduardo Inda",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7989c91c986123d987133f6f3ad764f7be86d819f68560c1d799824e91a61027_1296.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5bacf68c4395eeaef21adc37bd8e104db4d80affab0babca36534d5e229dd836_1292.webp"
     },
     {
       "rank": 1964,
@@ -20236,7 +19920,7 @@
       ],
       "url": "https://www.outsideonline.com/",
       "title": "Outside Magazine",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1001c894a14977012f05fa80299cf9de394f2f2567ae70265c96406159799bba_9384.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/001e59c455845d16eb72aca8af2ee35920049e7f27da1654d966ff16fd54c3f0_5986.webp"
     },
     {
       "rank": 1991,
@@ -20262,7 +19946,7 @@
       ],
       "url": "https://www.palabranahj.org/",
       "title": "palabra.",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1b6668fac76b1349080696ddc74468510b0f026fe1214d9853e30f05b24f9eae_1729.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d1b1e43150a1391109895f7920c01f3392b962de6d231606ec9739796e418a4b_5624.webp"
     },
     {
       "rank": 1993,
@@ -20444,7 +20128,7 @@
       ],
       "url": "https://www.pcwelt.de/",
       "title": "PC-WELT: Technik Tests, News, Deals, Ratgeber und Kaufberatungen",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f5f9fc9a8d1ea3111bfaa667d136fbb3d32f5d3af1761c8c6a1142ee993c3b49_5994.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f29bb2b7e0e6880597a04b294c67dc8fd50aec686905df95d1143e6c979fd7a3_4234.webp"
     },
     {
       "rank": 2010,
@@ -20457,7 +20141,7 @@
       ],
       "url": "https://www.pcworld.com/",
       "title": "PCWorld",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/eca1a5a0b9325cc6542002d532e6d8a7813cda8481923d4057ad132dbcd211dc_2789.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c85272b3168f6d665614d274128d4becead26a1caee1d6cf5d5e08371b6f4715_16942.png"
     },
     {
       "rank": 2011,
@@ -20733,19 +20417,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2fd6a8d5ec84cdbd6164f4976ec819806c40d38d51e6c26d120bdb1b7a57c10b_1665.svg"
     },
     {
-      "rank": 2034,
-      "domain": "20minutes",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://podcasts.20minutes.fr/",
-      "title": "20 minutes - Les Podcasts de 20 Minutes - Podcast",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e966dcb38535fcf1cca463745b18192626089401b999ea646d80b3ed795dd056_38078.ico"
-    },
-    {
       "rank": 2036,
       "domain": "lefigaro",
       "categories": [
@@ -20785,6 +20456,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/038fe988f7ed34aa32708756aeb50684c5024ea6334db7ae13ca393cceeea365_1254.svg"
     },
     {
+      "rank": 2040,
+      "domain": "poetryfoundation",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://www.poetryfoundation.org/",
+      "title": "Poetry Foundation",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3947d775399f6258f140b9000a4c7050813fbb0eb58f0cea83d33042e1690d18_2137.png"
+    },
+    {
       "rank": 2041,
       "domain": "pokaa",
       "categories": [
@@ -20798,30 +20482,17 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9352d0ec07ebcb6b09e29f737c215c897b27321805659f033e5384d95f1624ee_2906.webp"
     },
     {
-      "rank": 2042,
-      "domain": "policebuddy",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.policebuddy.com/",
-      "title": "Police Buddy",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/eb990574ecb354d76dfddcc5482150fde6d3ddfddf4f9305a8781a5c996cf20e_10193.png"
-    },
-    {
       "rank": 2043,
       "domain": "politico",
       "categories": [
         "Inconclusive"
       ],
       "serp_categories": [
-        10
+        0
       ],
-      "url": "https://politico.eu/",
-      "title": "Politico",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cf273825591ab830d659780e57d54fb1716b01ac1ab9a018c6d203cb0c0ec698_6577.oct"
+      "url": "https://www.politico.eu/",
+      "title": "POLITICO \u2013 European Politics, Policy, Government News",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a6e2d9317198dbf4294d5aec13fd2ad72d94d3c3adca1a98c98f4fc416b83bc1_2701.png"
     },
     {
       "rank": 2044,
@@ -20949,9 +20620,9 @@
       "serp_categories": [
         0
       ],
-      "url": "https://www.positive.news/",
-      "title": "Positive News | Good journalism about good things - Positive News",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9f0632810e18f122b366bb0814cc6d9a663853c6352dd60b18567777c30dbda4_2206.png"
+      "url": "https://positive.news/",
+      "title": "Positive",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7685d192c042d1144cd52b1feb16af2db884a9da56c1202b0c2fc006875c1a15_15406.ico"
     },
     {
       "rank": 2055,
@@ -21003,7 +20674,7 @@
       ],
       "url": "https://www.chip.de/",
       "title": "Ratgeber: Praktische Hilfe & L\u00f6sungen f\u00fcr Ihren Alltag",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/694785160bdee80835c1392a5cd5279296edf2cdfd7ba8b738956d175f33b6d6_1317.svg"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4805d8396427b373cc0c02cebf5770b885558717185a80e62ed4a76d125d2faa_1656.png"
     },
     {
       "rank": 2061,
@@ -21769,8 +21440,8 @@
         0
       ],
       "url": "https://www.retailgazette.co.uk/",
-      "title": "Retail Gazette | The Number One Free Source for Retail News",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2b4f16075359daaae77cc2fa795cafe26785143ca604ccdacec96926191b6e4a_6796.png"
+      "title": "Retailgazette",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/57677de07919ebf8437ed532471f09c1573fc872787665eb5cd97f4a4fefb821_162.png"
     },
     {
       "rank": 2135,
@@ -21835,7 +21506,7 @@
       ],
       "url": "https://www.rfi.fr/",
       "title": "Rfi",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1d67082ba83ea2640314aefb86fddb3d16ed264f0cdcb71141d6b7c2b6ce5836_18094.ico"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/288927686bacbfb2b0bd853860d491c69870ad7d1526e9131aaf51ad6d7dac54_778.png"
     },
     {
       "rank": 2144,
@@ -21848,7 +21519,7 @@
       ],
       "url": "https://www.riffreporter.de/",
       "title": "RiffReporter Autor\u00efnnen-Magazin: Analysen, Hintergr\u00fcnde, Berichte",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/35f87798104418c653af94d0943b25668f477e4e824ec367367b8e2691f3daf5_432.svg"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4f06efa40794ae3a27b5cc429c612f7d59c85e4c90a7fd9ca154ed575613d471_432.svg"
     },
     {
       "rank": 2146,
@@ -21874,7 +21545,7 @@
       ],
       "url": "https://www.rivistaundici.com/",
       "title": "Rivista Undici",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b4973d8a24b0313808af7c0ca0c91abdf8b2b23202d7a8d7961a3bca088e70d2_17627.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4f33aa4b3e073addd7368ae4c55ec9af9c9c408a07b442e75590a5da55ad9eb1_3944.webp"
     },
     {
       "rank": 2148,
@@ -22056,7 +21727,7 @@
       ],
       "url": "https://rte.ie/",
       "title": "Rte",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f510d49b69c3f977a123088718fd8bb829b904462d818a8baa5c2f2966397ae5_624.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/26a5bcdde1307ad48a4cdceb54063f1b04a677ab9cc0643d3822140d20ec91e2_1682.png"
     },
     {
       "rank": 2164,
@@ -22264,7 +21935,7 @@
       ],
       "url": "https://www.saturdayeveningpost.com/",
       "title": "The Saturday Evening Post | Home of The Saturday Evening Post",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9d05e12b0329cbe3ae98cbd26d1b9f5903abe1a5e6fb4406388127d7cceec8e3_3800.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/706d0fc2ef5062cdcd3b8e9e984828514f6d20eb8b4a8f6bdce6050cc9527fe0_3782.webp"
     },
     {
       "rank": 2184,
@@ -22368,7 +22039,7 @@
       ],
       "url": "https://www.sciencealert.com/",
       "title": "ScienceAlert : The Best in Science News And Amazing Breakthroughs",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ce127dd0c75524a53a7f9d8f19d53c42f33acfb7c98a2dcfcc9b848a0fc6b922_4842.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/372b06e7da328bc83b975be27a86c7e3c1913a0b9823a3cc6a7f0a0814820359_4782.webp"
     },
     {
       "rank": 2195,
@@ -22501,19 +22172,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c60d4321c5330939855ea75b23282edd997410b439c0284b713fdd490f1336a5_1326.png"
     },
     {
-      "rank": 2209,
-      "domain": "search-here",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.search-here.net/",
-      "title": "Search Here",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fbe4fa256dd0ff056fb7a67ac146b065e2ee875c46c1d70ac52b7d4583a08453_3381.png"
-    },
-    {
       "rank": 2210,
       "domain": "brave",
       "categories": [
@@ -22577,71 +22235,6 @@
       "url": "https://searchencrypt.com/",
       "title": "Search Encrypt -",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/09e027deb53797d4785a446bbeca65b50a23e32bc975d1f4f8d775da6a9dcfd4_33061.png"
-    },
-    {
-      "rank": 2219,
-      "domain": "searchgeek",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.searchgeek.com/",
-      "title": "SearchGeek",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f922cf852e78686d50dd2a6a7be97d9f0204a8843d8365a196486ec610dfe3be_39663.png"
-    },
-    {
-      "rank": 2220,
-      "domain": "searchhaven",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.searchhaven.com/",
-      "title": "Search Haven",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/ee48e5bd6ede490cf29477ed68cd9184a3ab14f3c611c01a8ba1b078d2428297_346269.png"
-    },
-    {
-      "rank": 2221,
-      "domain": "searchraven",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.searchraven.com/",
-      "title": "Search Raven",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c6fb3c38f7b9a0880f5673dda1ec314f096445343d75e9dc81eeefea66a63877_1621933.png"
-    },
-    {
-      "rank": 2222,
-      "domain": "searchthing",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.searchthing.com/",
-      "title": "SearchThing",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2be1ca5ea8588a5c1648cee67474f13dd3048cf70c7d6ca9b05038b6ce354f0e_29513.png"
-    },
-    {
-      "rank": 2223,
-      "domain": "searchtool",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.searchtool.com/",
-      "title": "Search Tool",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c49cc9000d8397a05dba7b88ea2d3fffbe0acb06444b9a4aa2278ce50aeacbf2_112509.png"
     },
     {
       "rank": 2224,
@@ -22709,19 +22302,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/884fdf2413ae6cfc1028ccece82b21c0c92315bb60cd1e5fbb2589f930da07e0_2567.png"
     },
     {
-      "rank": 2231,
-      "domain": "everyeye",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://serial.everyeye.it/",
-      "title": "Everyeye Serie TV - Telefilm, notizie, uscite, recensioni",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d30b2e12816a28cb092a9d9c854ae09de4e3409f5d727bd6fb6061b772f3d5e5_4741.png"
-    },
-    {
       "rank": 2232,
       "domain": "serienjunkies",
       "categories": [
@@ -22758,7 +22338,7 @@
       ],
       "url": "https://www.serpadres.es/",
       "title": "SerPadres.es. Embarazo, parto, beb\u00e9. Gu\u00edas \u00fatiles, expertos, y consejos para la etapa m\u00e1s hermosa de tu vida",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7abd11a1155bf990a1f60dc9a139bf67bc1f97652e41e5199e8ff9f458cadaaf_4878.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1e5d65d4c641352272609b57c86edf94dcb8243c433c1e687d42833e0d11b0d8_5216.webp"
     },
     {
       "rank": 2236,
@@ -22849,7 +22429,7 @@
       ],
       "url": "https://sharpmagazine.com/",
       "title": "Sharp Magazine. Look Better, Feel Better, Know More",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4b8e92b8365e36a219e345b0fff9d4735db61830fe5dfcc9714bae887bac30a1_5346.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/8eaadebc0125a671b5d886bbd792699971526b2916cb1aa1ebaf50bdf377d161_9567.gif"
     },
     {
       "rank": 2244,
@@ -23175,7 +22755,7 @@
       ],
       "url": "https://www.socialketchup.in/",
       "title": "Social Ketchup | Your space to Ketchup with Tangy trends in Content Creation, Lifestyle, Bollywood, OTT, Humour with added social media spice.",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/bce0f93503fccebc6e141cc8c907117cdd42cae771094f9e799a0b1107e332ca_7862.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9ac7c9aedfd3ee3b20b3e23308b4e81c47ff1ea69d82cda71cbf8ec964bcd46b_8333.jpeg"
     },
     {
       "rank": 2275,
@@ -23227,7 +22807,7 @@
       ],
       "url": "https://soranews24.com/",
       "title": "SoraNews24 \u2014Japan News\u2014",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/af6bf505d455f337121bb06813007f6f1af1ee32a4ba2085ad5c09dc791720c9_31128.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5f7dcd170d16a6344d2f4b75d655e51e644fb8ff8b8e77c9d2650673caf6d8ff_27956.webp"
     },
     {
       "rank": 2280,
@@ -23425,6 +23005,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/de1b8a1ab1440f837422e902b752b331f7ce7f0f2058c9fd58fdbcbc73d8ad5b_9662.oct"
     },
     {
+      "rank": 2301,
+      "domain": "ndtv",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://sports.ndtv.com/",
+      "title": "Ndtv",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/62815a40e350c3705eef641086f1865b5e641258959fed6cbcc7fed55d77e89d_4286.ico"
+    },
+    {
       "rank": 2302,
       "domain": "yahoo",
       "categories": [
@@ -23486,8 +23079,8 @@
         0
       ],
       "url": "https://squirrel-news.net/",
-      "title": "Squirrel News \u2013 Your Constructive News Service",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e1e383aefeb963bf2873223580fbe2621b2e1ecc83dc8c0ecb5bd5189572b507_4352.webp"
+      "title": "Squirrel News - Your constructive news service",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/b7e464e43804c3167038005454e90b617d0b21a0f5d08075e75640108a40f170_19493.png"
     },
     {
       "rank": 2308,
@@ -23566,19 +23159,6 @@
       "url": "https://stellar.ie/",
       "title": "Home | Stellar",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1dbae300429d755a6e13e5346ae19c4ba9520d0bac86134bf45478804482e046_6538.png"
-    },
-    {
-      "rank": 2317,
-      "domain": "stereogum",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        2
-      ],
-      "url": "https://stereogum.com/",
-      "title": "Stereogum: Music News, Reviews, Interviews, & More",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6741a1fd0ada8eff0ec335c48035448398346bc2a012336937ca051720e1217a_1474.webp"
     },
     {
       "rank": 2318,
@@ -23698,19 +23278,6 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d4f7e51b1411854a101f67b7e6e3ba750ae1dd5c5d2db58ec860e1a81da43eb8_2022.png"
     },
     {
-      "rank": 2330,
-      "domain": "styleathome",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.styleathome.com/",
-      "title": "Style at Home | Canada's Top Resource For Fabulous Decorating",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/bfced06a8c2bbbc7915b791aa7229b11216d46f51d72e2b880951a3c85b61135_2392.png"
-    },
-    {
       "rank": 2331,
       "domain": "stylist",
       "categories": [
@@ -23776,6 +23343,19 @@
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c2d0e60c31d81b717049e6fdf0a143e4b80f96188c66c728f1b25bf5f2ad8444_14264.webp"
     },
     {
+      "rank": 2336,
+      "domain": "superherohype",
+      "categories": [
+        "Inconclusive"
+      ],
+      "serp_categories": [
+        0
+      ],
+      "url": "https://www.superherohype.com/",
+      "title": "Comic Book Movies and Superhero Movie News - SuperHeroHype",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/48b3dcefdeb19504280e4b7ec7acf46dce3e064e25f1ac160592f274a740e2f2_20932.webp"
+    },
+    {
       "rank": 2337,
       "domain": "substack",
       "categories": [
@@ -23825,7 +23405,7 @@
       ],
       "url": "https://www.switchyardmag.com/",
       "title": "Switchyard",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0beade169a51d2c79948a97f1550a76eac692d37650256802bd496de21839651_2910.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7b806f8e2d06af010c98dfb2551396c4d2f74d63e5dada094cce76c1e52d8170_4504.png"
     },
     {
       "rank": 2341,
@@ -24060,19 +23640,6 @@
       "url": "https://tech.eu/",
       "title": "Tech.eu - European Startup, Funding and Technology News",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/eec694b67dc9117e7385238698ada3eee0049b801bef57f81d802ecf18df0003_3336.webp"
-    },
-    {
-      "rank": 2362,
-      "domain": "everyeye",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://tech.everyeye.it/",
-      "title": "Everyeye Tech - Tecnologia e Scienza",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cc8eb662755ab0cce1c90189099611da802a70ad68a2a0d1e3683d1b3bbada91_4358.png"
     },
     {
       "rank": 2364,
@@ -24488,7 +24055,7 @@
       ],
       "url": "https://www.theatlantic.com/",
       "title": "Your access has been blocked \u2013 The Atlantic",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e0f32efc896732bac6821f21f119f1a32eaf9653877c30bec479db9698b31f74_1238.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/699681aed805d84f83f0f00c7717140c146412a28f1ec4099f1c89c7246bf27f_1068.ico"
     },
     {
       "rank": 2402,
@@ -24618,7 +24185,7 @@
       ],
       "url": "https://theconversation.com/",
       "title": "The Conversation U.S. - News written by researchers and scientists to help you understand",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/a7c9a7d3df8b8139a1db2903d419ee808adf54e49297478988d0f5d555daf90d_260565.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3fe49e0b7c69c6e92b7ee5a4c8beb889c84ae94b4b06f112f4e4fefb8dfa8dbb_260564.png"
     },
     {
       "rank": 2416,
@@ -24656,7 +24223,7 @@
         0
       ],
       "url": "https://www.thecut.com/",
-      "title": "The Cut \u2013 Fashion, Beauty, Politics, Sex and Celebrity",
+      "title": "Thecut",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/adfc6cc0f5d2d497b02249b7b00a1f1a99147a5017af6ff9bf2d26d305a59f2a_4344.png"
     },
     {
@@ -24800,7 +24367,7 @@
       ],
       "url": "https://thegloss.ie/",
       "title": "THE GLOSS \u2014 Ireland\u2019s magazine of style, beauty, interiors and considered living",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/503b0e42d44a621fb4054d5f888fb5882a578b04cd4efcb405da954274727633_5979.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f2e2af6c1825c6ffea177e1700d27c1923f91e51e28cae182b6828417b9ba02e_2044.webp"
     },
     {
       "rank": 2437,
@@ -24878,7 +24445,7 @@
       ],
       "url": "https://thehustle.co/",
       "title": "Subscribe to The Hustle Daily Newsletter - The Hustle",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c3a146f431d8d1a3de57cc99e8edd85ee2e37517ca4b8cf03900cbdab0519016_1536.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/57c891235fc0ace02f4ff5f15528ad25baff06f92d4cd72f9d7522d30949f3d2_1498.webp"
     },
     {
       "rank": 2446,
@@ -25073,7 +24640,7 @@
       ],
       "url": "https://www.thenation.com/",
       "title": "The Nation",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2f18d1e6dd6798932cf100b98b9c19d056d917be5243ab18f1f966bb1c315735_1540.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/40c4686c755cddbb67df0e9d0a6b7ca07251b5264ff5f25f1a7c04d98045e2d1_2746.oct"
     },
     {
       "rank": 2464,
@@ -25138,7 +24705,7 @@
       ],
       "url": "https://theobjective.com/",
       "title": "The Objective | Noticias exclusivas y opiniones libres en abierto",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3b42a5adf0d82c36912aa87eaa9f25385368704ba30635cddacf9a8e3169e9ee_2188.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/1300139fdf0c637ee52a78588b8bfaa7bdf50e3dce874da11dae497f95534ad6_5619.png"
     },
     {
       "rank": 2472,
@@ -25151,7 +24718,7 @@
       ],
       "url": "https://www.thephoblographer.com/",
       "title": "The Phoblographer \u2014 The Future of Human Photography",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/3fc3770dd7aae0e718d9c55d10a67fe6511439d2e57956e3ff4bb57c51e651ab_17458.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/256b35ff6291ec194d51d54ebe14fa857bd4bef9b91f2c66413ace9870440cc1_6650.webp"
     },
     {
       "rank": 2474,
@@ -25333,7 +24900,7 @@
       ],
       "url": "https://www.theroot.com/",
       "title": "The Root \u2013 Black News, Opinions, Politics and Culture",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f001b078d004d6415da80ca4cf501f769bc84881e71531c0841a311ff4c8b6af_1912.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6b0c76ea240d8b6f14cbaa1b44598ad024f48e08f8b8d5610db399d878491cbb_2351.png"
     },
     {
       "rank": 2489,
@@ -25489,7 +25056,7 @@
       ],
       "url": "https://www.thetrace.org/",
       "title": "Reporting on Guns and Gun Violence in America - The Trace",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c8b737a0979ec0cdc42fe3f389becb682785c05032c75037cd86279955634d2d_922.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/4d7c07bcfd75e7533b4315e268c73e3e9899fea9f47b646ffe7a917f36c12dc3_1453.png"
     },
     {
       "rank": 2503,
@@ -25879,7 +25446,7 @@
       ],
       "url": "https://www.tpr.org/",
       "title": "Texas Public Radio | TPR",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fa5bd7790c2296cb6cad6d01d031c4418c1233325bf53b05b594cd2633bd690f_6783.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f494c70674f0a2c3415b4c759aa851710fa20007aa26dfee9fccb50cee5a64a5_6796.oct"
     },
     {
       "rank": 2539,
@@ -26100,7 +25667,7 @@
       ],
       "url": "https://tvshowsace.com/",
       "title": "TV Shows Ace - Your Latest in TV Show News",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/6d2d2700c88639768d92eedaa545e34e50ede883bbcec67398e52cfe916efeed_33762.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/02fa469d56057947cafc3e54483c3f1a22066b68f22641630fc139d4bc983dda_21286.webp"
     },
     {
       "rank": 2560,
@@ -26307,8 +25874,8 @@
         0
       ],
       "url": "https://www.upday.com/",
-      "title": "The latest National and International News - upday News",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e8204884d4a4cfef7e5fa96e8b56842a77b573a8f56be5f2ddd6eb5f824b602d_3214.png"
+      "title": "upday News \u2013 Aktuelle Nachrichten aus Deutschland und der Welt",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/f4d75b89252512771af467dd102384139e38bd308719f664e8db863e6170f84e_14522.png"
     },
     {
       "rank": 2578,
@@ -26358,9 +25925,9 @@
       "serp_categories": [
         0
       ],
-      "url": "https://en.as.com/",
-      "title": "AS USA | Soccer, NFL, NBA, MLB, golf, latest news and more",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c2c04f49586d5100c1b11466faea31ce38a4559085f07d472d9b6375622493e0_3119.svg"
+      "url": "https://as.com/",
+      "title": "as.com",
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cfcd5252e7b677bb5a953b216d2d73a71a447d0dc22ceff05f39daa91bd74a46_5570.png"
     },
     {
       "rank": 2583,
@@ -26399,20 +25966,7 @@
       ],
       "url": "https://utopia.de/",
       "title": "Utopia.de: Der Ort f\u00fcr Nachhaltigkeit - seit 2007",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/7bd2275ff825e542207ecebc852d2049e0e35e3df6543659be0249bf866e7be7_3548.webp"
-    },
-    {
-      "rank": 2587,
-      "domain": "valenciasecreta",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://valenciasecreta.com/",
-      "title": "Valencia Secreta | Los mejores planes de Valencia",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/39e6bbc8b7bc5415f1771e1f7ad861ac889cb00d2ef5990d1a184e996f86cf9d_7976.png"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d8cf0b640c07b3e88e7cbca7b2b5b8402396b3a4c297cb59afa7d4817b8ea7a6_3450.webp"
     },
     {
       "rank": 2588,
@@ -26450,7 +26004,7 @@
         0
       ],
       "url": "https://vandal.elespanol.com/",
-      "title": "Vandal: Videojuegos, noticias, gu\u00edas, trucos y entretenimiento - PC, PS5, Xbox, Nintendo...",
+      "title": "Vandal: Videojuegos, entretenimiento, noticias, gu\u00edas, trucos - PC, PS5, Xbox, Nintendo...",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/e01f80f6a664efc406d32a67a980052c3c674057ed5c039f6f83152806576e67_1906.png"
     },
     {
@@ -26541,7 +26095,7 @@
         0
       ],
       "url": "https://www.verdict.co.uk/",
-      "title": "Home - Verdict",
+      "title": "Verdict | News and Industry Analysis",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/d4f7e72d074c6834ba85f6db8ae4db979fbd363e9a7d033b76aa308d561f0e66_2463.oct"
     },
     {
@@ -26750,7 +26304,7 @@
       ],
       "url": "https://viewthevibe.com/",
       "title": "View the VIBE: Toronto's VIBE authority on what to do, where to eat, drink + enjoy life (magazine)",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/0302fae28a7f3b3d4214990828d540d126dc734972f02acf3bafd80615116d4a_948.webp"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/254464d1eef80514226d4875384ea890eb09d9c45446cbac2fc26c077456364d_1165.png"
     },
     {
       "rank": 2620,
@@ -26788,7 +26342,7 @@
         0
       ],
       "url": "https://www.vitonica.com/",
-      "title": "Vit\u00f3nica - Deporte y actividad f\u00edsica, fitness, nutrici\u00f3n y vida sana",
+      "title": "Vit\u00f3nica - Bienestar, fitness, nutrici\u00f3n, belleza, hogar y m\u00e1s",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/9071974191a36f77ef3ef273c734ff429b39aa342fe9aa753bdb496b62baaa49_2727.png"
     },
     {
@@ -27049,7 +26603,7 @@
       ],
       "url": "https://web.de/",
       "title": "WEB.DE - kostenlose E-Mail-Adresse, FreeMail & Nachrichten",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fc68b906543280a143ec95215f32825db7a580b38955886d101fc1ba1dd0b6fd_15086.ico"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/fc68b906543280a143ec95215f32825db7a580b38955886d101fc1ba1dd0b6fd_15086.oct"
     },
     {
       "rank": 2654,
@@ -27167,19 +26721,6 @@
       "url": "https://www.wienerzeitung.at/",
       "title": "WZ \u2022 Wiener Zeitung",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/c31f5b33f742353c344953c8cb990982bafcc80a06d50e423a019d6fc6e160f1_3523.png"
-    },
-    {
-      "rank": 2665,
-      "domain": "wikibuddy",
-      "categories": [
-        "Inconclusive"
-      ],
-      "serp_categories": [
-        0
-      ],
-      "url": "https://www.wikibuddy.com/",
-      "title": "WikiBuddy",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/cfc35b0cbe7cf27f82b9a3f94c59b0c6e81423ada32c2d13c2d7dbd8b789cfd6_7635.png"
     },
     {
       "rank": 2666,
@@ -27582,7 +27123,7 @@
       ],
       "url": "https://www.yogajournal.com/",
       "title": "Yoga Journal | Yoga Poses - Sequences - Philosophy - Events",
-      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/5b03e6df3b585f3d9dac5113eaf25cbda2a119b808c19afa3186d40efebf8f90_2068.oct"
+      "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/8b7b04aab9686aa33530b477db9c3865a3a1d27be83d5d4b0401d8146d6e563b_3548.png"
     },
     {
       "rank": 2706,
@@ -27750,7 +27291,7 @@
         0
       ],
       "url": "https://zoe.com/",
-      "title": "ZOE",
+      "title": "ZOE | Fix your gut. Fix your health",
       "icon": "https://prod-images.merino.prod.webservices.mozgcp.net/favicons/2033dcc79693f49473c4f9827c7d8a32a59a6902a39cb12fb83176bdbbc07871_8089.png"
     },
     {

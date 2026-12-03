@@ -697,7 +697,7 @@ class nsCSPPolicy {
   virtual ~nsCSPPolicy();
 
   bool permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo, nsIURI* aUri,
-               bool aWasRedirected, bool aSpecific,
+               bool aWasRedirected, bool aSpecific, bool aUpgradeInsecure,
                nsAString& outViolatedDirective,
                nsAString& outViolatedDirectiveString) const;
   bool allows(CSPDirective aDirective, enum CSPKeyword aKeyword,
@@ -711,11 +711,6 @@ class nsCSPPolicy {
       mHasRequireTrustedTypesForDirective = true;
     }
     mDirectives.AppendElement(aDir);
-  }
-
-  inline void addUpgradeInsecDir(nsUpgradeInsecureDirective* aDir) {
-    mUpgradeInsecDir = aDir;
-    addDirective(aDir);
   }
 
   bool hasDirective(CSPDirective aDir) const;
@@ -763,6 +758,11 @@ class nsCSPPolicy {
 
   bool allowsAllInlineBehavior(CSPDirective aDir) const;
 
+  // Bug 2072122: Trusted Types readiness experiment only, to be removed.
+  // Whether this is a strict CSP: the directive governing script elements
+  // contains 'strict-dynamic' and base-uri is 'none'.
+  bool isStrict() const;
+
   /*
    * Implements step 2.1 to 2.7 of
    * <https://w3c.github.io/trusted-types/dist/spec/#should-block-create-policy>.
@@ -784,7 +784,6 @@ class nsCSPPolicy {
  private:
   nsCSPDirective* matchingOrDefaultDirective(CSPDirective aDirective) const;
 
-  nsUpgradeInsecureDirective* mUpgradeInsecDir;
   nsTArray<nsCSPDirective*> mDirectives;
   bool mHasRequireTrustedTypesForDirective = false;
   bool mReportOnly;

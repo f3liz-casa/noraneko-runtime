@@ -2381,6 +2381,23 @@ inline bool RecordedCreateDrawTargetForFilter::PlayEvent(
     return false;
   }
 
+  if (dt->IsRecording()) {
+    // Re-record the event rather than resolving it to an offset DrawTarget,
+    // which we can't serialize back.
+    FilterNode* filter = aTranslator->LookupFilterNode(mFilter);
+    if (!filter) {
+      return false;
+    }
+    RefPtr<DrawTarget> newDT = dt->CreateSimilarDrawTargetForFilter(
+        mMaxSize, mFormat, filter, aTranslator->LookupFilterNode(mSource),
+        mSourceRect, mDestPoint);
+    if (!newDT) {
+      return false;
+    }
+    aTranslator->AddDrawTarget(mRefPtr, newDT);
+    return true;
+  }
+
   IntRect baseRect = dt->GetRect();
 
   auto maxRect = IntRect(IntPoint(0, 0), mMaxSize);
@@ -3652,7 +3669,7 @@ RecordedPathCreation::RecordedPathCreation(S& aStream)
   ReadElement(aStream, mRefPtr);
   ReadElementConstrained(aStream, mFillRule, FillRule::FILL_WINDING,
                          FillRule::FILL_EVEN_ODD);
-  mPathOps = MakeUnique<PathOps>(aStream);
+  mPathOps = std::make_unique<PathOps>(aStream);
 }
 
 inline void RecordedPathCreation::OutputSimpleEventInfo(
@@ -3716,10 +3733,11 @@ void RecordedSourceSurfaceCreation::Record(S& aStream) const {
     gfxWarning()
         << "RecordedSourceSurfaceCreation::Record failed to map surface";
     WriteElement(aStream, IntSize(1, 1));
-    int bpp = BytesPerPixel(format);
-    WriteElement(aStream, bpp <= 4 ? format : SurfaceFormat::B8G8R8A8);
+    SurfaceFormat fallbackFormat =
+        BytesPerPixel(format) <= 4 ? format : SurfaceFormat::B8G8R8A8;
+    WriteElement(aStream, fallbackFormat);
     static const char zeroData[4] = {0, 0, 0, 0};
-    aStream.write(zeroData, BytesPerPixel(format));
+    aStream.write(zeroData, BytesPerPixel(fallbackFormat));
   }
 }
 
@@ -4242,7 +4260,7 @@ inline bool RecordedFontData::PlayEvent(Translator* aTranslator) const {
     }
 
     gfxOTSExpandingMemoryStream<gfxOTSMozAlloc> output(lengthHint);
-    gfxOTSContext otsContext;
+    gfxOTSContext otsContext(/* aDropShapingTables = */ true);
     if (!otsContext.Process(&output, data, length)) {
       gfxCriticalNote << "Failed sanitizing recorded font of size " << length;
       return false;
