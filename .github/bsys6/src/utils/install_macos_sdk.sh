@@ -14,9 +14,13 @@ fi
 rm -rf "$MOZBUILD/MacOSX27.2.sdk"
 
 echo "-> Fetching macOS SDK"
+SDK_PKG="$(mktemp)"
+curl -fsSL --retry 5 --retry-delay 20 --retry-all-errors -o "$SDK_PKG" \
+  "https://swcdn.apple.com/content/downloads/53/49/142-50405-A_WOBLDDXP4W/wk3d2yw94ir1jieuddcu9b9tffxrb09bq8/CLTools_macOSNMOS_SDK.pkg"
 $SOURCE/mach python --virtualenv build \
   $SOURCE/taskcluster/scripts/misc/unpack-sdk.py \
-  "https://swcdn.apple.com/content/downloads/53/49/142-50405-A_WOBLDDXP4W/wk3d2yw94ir1jieuddcu9b9tffxrb09bq8/CLTools_macOSNMOS_SDK.pkg" \
+  "file://$SDK_PKG" \
   "b070a3381fc960addbd3043e3871acf42be5373f34ead26f4f2b0e440707248a7da963a7b734e226d491f6feb8dea68ad090de514e090b05c888e427eb0d1e5f" \
   "Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk" \
   "$MOZBUILD/MacOSX27.2.sdk"
+rm -f "$SDK_PKG"
