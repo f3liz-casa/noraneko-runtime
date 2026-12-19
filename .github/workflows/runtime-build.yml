@@ -54,6 +54,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       ARCH: aarch64
+      SCCACHE_IDLE_TIMEOUT: 0
       MOZ_BUILD_DATE: ${{ needs.stamp.outputs.build_date }}
 
     steps:
