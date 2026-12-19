@@ -1,0 +1,96 @@
+---
+# SPDX-License-Identifier: MPL-2.0
+# dl.f3liz.casa の latest は動かさない。
+
+name: Build runtime
+
+'on':
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', '.woodpecker/**']
+  pull_request:
+    paths: ['.github/workflows/runtime-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stamp:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      build_date: ${{ steps.d.outputs.build_date }}
+    steps:
+      - id: d
+        run: echo "build_date=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.target }}-aarch64
+    needs: stamp
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, macos]
+    env:
+      TARGET: ${{ matrix.target }}
+      ARCH: aarch64
+      MOZ_BUILD_DATE: ${{ needs.stamp.outputs.build_date }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make room (disk and swap)
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo fallocate -l 16G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build >/dev/null
+          sudo swapon /swapfile-build
+          free -h; df -h /
+
+      - name: sccache
+        env:
+          SCCACHE_BUCKET: ${{ secrets.SCCACHE_BUCKET }}
+          SCCACHE_ENDPOINT: ${{ secrets.SCCACHE_ENDPOINT }}
+          SCCACHE_REGION: auto
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCCACHE_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_AWS_SECRET_ACCESS_KEY }}
+        run: |
+          v=0.10.0
+          curl -fsSL "https://github.com/mozilla/sccache/releases/download/v$v/sccache-v$v-aarch64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          sudo install -m 755 "$RUNNER_TEMP/sccache-v$v-aarch64-unknown-linux-musl/sccache" /usr/local/bin/sccache
+          if [ -n "$SCCACHE_BUCKET" ] && sccache --start-server; then
+            echo "USE_R2=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::sccache の bucket が使えないので、cache 無しで焼く"
+          fi
+
+      - name: Build and package
+        env:
+          SCCACHE_BUCKET: ${{ env.USE_R2 == 'true' && secrets.SCCACHE_BUCKET || '' }}
+          SCCACHE_ENDPOINT: ${{ secrets.SCCACHE_ENDPOINT }}
+          SCCACHE_REGION: auto
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCCACHE_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_AWS_SECRET_ACCESS_KEY }}
+        run: |
+          export BUILD_JOBS=$(nproc)
+          cd .github/bsys6
+          ./bsys6 prepare build package </dev/null
+
+      - name: sccache stats
+        if: always()
+        run: |
+          sccache --show-stats || true
+          df -h /
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noraneko-${{ matrix.target }}-aarch64-moz-artifact
+          path: .github/bsys6/noraneko-*.tar.xz
+          if-no-files-found: error
