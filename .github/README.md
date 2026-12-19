@@ -1,82 +1,81 @@
 # nya!
 
-GitHub Actions workflows, build scripts, branding, and patches for Noraneko browser (Firefox-based).
+The Firefox runtime under Noraneko: upstream Firefox (release tags), a small set of
+overlays on top, branding, and the build/CI that turns it into the binaries
+`noraneko` downloads.
 
-## Directory Structure
+What is here today (checked against the tree on 2026-12-19). For the short
+version, see [QUICK-REFERENCE.md](QUICK-REFERENCE.md).
 
-- **workflows/** - GitHub Actions workflow definitions and helper scripts
-- **scripts/** - Build and PGO profiling scripts
-- **assets/** - Branding files and build assets
-- **patches/** - Patches for upstream Firefox code (dev, packaging, upstream)
+## Where things are
+
+| Path | What it holds |
+|------|---------------|
+| `overlays/` | Whole-file copies that replace upstream files at build time. `UPSTREAM_BASE` is the upstream commit they were last merged against |
+| `bsys6/` | The build system (shell, adapted from LibreWolf's bsys6): `prepare → bootstrap → source → build → package`, plus `release` |
+| `../.woodpecker/` | The CI that builds the binaries people actually get (noraneko-ci box, linux + macOS aarch64) |
+| `workflows/` | GitHub Actions: upstream sync, the overlay bots, cache cleanup, and the GitHub-hosted bsys6 builds |
+| `assets/` | Branding, installer and config files |
+| `patches/` | Old `.patch` files (`dev/`, `packaging/`). Not applied by bsys6 today, see below |
+| `scripts/` | `firefox-profileserver/` (PGO) and the one-time `migrate-patches-to-overlays.sh` |
+
+`/noraneko/` at the repository root is reserved: the upstream sync excludes it, so
+anything placed there survives every sync. It is empty for now.
+
+## Overlays, not patches
+
+Changes to upstream files live as full files under `overlays/`, at the same path
+they have upstream. `bsys6/src/build.sh` copies every file over the source tree
+before building.
+
+When upstream moves, `misc-pull-upstream.yml` does a 3-way merge of each overlay
+between `UPSTREAM_BASE`, the new upstream and our copy. Conflicts are posted on the
+sync PR, and resolved with a PR comment:
+
+- `@f3liz-bot resolve file=<overlay path>` with the whole resolved file in a fenced code block
+- `@f3liz-bot resolve file=<overlay path> region=<n>` with only that conflict region in the block
+- `@f3liz-bot resolve file=<overlay path> action=delete` to drop the overlay
+
+To turn edits made directly in the tree into overlays on a PR, comment
+`@f3liz-bot patch` (`@f3liz-bot patch rm=file1,file2` drops overlays).
+
+`build.sh` still applies `*.patch` placed directly in `.github/patches/`, as a
+fallback. There are none; the files in `patches/dev/` and `patches/packaging/` sit
+in subdirectories and are not applied.
 
 ## Workflows
 
-| Workflow | Function |
-|----------|----------|
-| daily-build.yml | Orchestrates daily builds (all platforms) |
-| common-build.yml | Core build logic (reusable) |
-| wrapper-build-{linux,windows}.yml | Platform-specific build wrappers |
-| generate-pgo-profile-{linux,windows}.yml | PGO profile generation |
-| cleanup-large-caches.yml | Cache management |
-| misc-pull-upstream.yml | Sync upstream Firefox |
-| autodiff-per-file-pr.yml | Auto-generate patches from PRs |
+| Where | File | Runs on | Does |
+|-------|------|---------|------|
+| Woodpecker | `.woodpecker/build.yml` | push to `main`/`ci-box`, cron, manual | bsys6 `prepare build package` for linux-aarch64 and macos-aarch64 on the noraneko-ci box, then uploads to B2 `artifacts/<sha10>/`. On `main` it also moves `artifacts/latest/<target>-<arch>`, which `dl.f3liz.casa/noraneko-runtime/latest/<target>` follows |
+| Woodpecker | `.woodpecker/release.yml` | after build | `bsys6 release`: GitHub Release `passed-<BuildID>` (prerelease unless linux x86_64/aarch64 and windows are all there) |
+| GitHub | `misc-pull-upstream.yml` | daily 11:40 UTC, manual | Syncs the latest `FIREFOX_*_RELEASE` tag (rsync, keeps `.github/`, `/noraneko/`, `.woodpecker/`), 3-way merges overlays, opens or updates the sync PR |
+| GitHub | `overlay-resolve-conflict.yml` | PR comment `@f3liz-bot resolve` | Applies a conflict resolution to an overlay |
+| GitHub | `autodiff-per-file-pr.yml` | PR comment `@f3liz-bot patch` | Turns source edits on a PR into overlays |
+| GitHub | `bsys6-daily-build.yml` | push to `main`, weekly Sunday 00:00 UTC, manual | GitHub-hosted bsys6 builds (linux, windows, macOS) with optional PGO |
+| GitHub | `bsys6-build.yml` | manual | One bsys6 build with chosen inputs |
+| GitHub | `cleanup-large-caches.yml` | daily 02:00 UTC, manual | Removes large Actions caches |
 
-## Build Process
+`noraneko` takes its runtime from `dl.f3liz.casa` first, then from GitHub
+Releases (see `tools/lib/initializer.rb` there).
 
-**Standard**: daily-build → wrapper-build → common-build (parallel: Windows, Linux x64, Linux ARM64)
+## Building by hand
 
-**PGO (3-stage)**:
-1. Build with profiling → instrumented browser
-2. Run tests → collect profiles (merged.profdata + en-US.log)
-3. Rebuild with profiles → optimized browser (15-30% faster)
+```sh
+cd .github/bsys6
+./bsys6 help
+TARGET=linux ARCH=x86_64 ./bsys6 prepare build package
+```
 
-## Artifacts
+`bsys6/README.md` lists the commands and environment variables. Rust is pinned to
+the tree's own `MINIMUM_RUST_VERSION` (`python/mozboot/mozboot/util.py`) by
+`bsys6/src/utils/rustup_target.sh`; `RUST_VERSION` overrides it. Linking libxul
+peaks at 20–30 GB of memory.
 
-- Browser packages: `noraneko-{platform}-{arch}-moz-artifact.{zip|tar.xz}`
-- PGO profiles: `merged.profdata`, `en-US.log` (7-day retention)
-- Update tools: `dist/host`, `application.ini`
+## Versions
 
-## Build Scripts
-
-| Script | Function |
-|--------|----------|
-| setup-noraneko.sh | Configure mozconfig and branding |
-| build-and-package.sh | Execute build and package |
-| setup-rust.sh | Install Rust 1.86.0 (PGO compatibility) |
-| allocate-swap.sh | Allocate 30GB swap, free disk space |
-| profileserver.py | Generate PGO profiles |
-
-## Patches
-
-- Applied during build before compilation
-
-## Requirements
-
-- **Runners**: Ubuntu-latest (30GB swap), Windows-latest (Mozilla Build)
-- **Build time**: 2-4 hours (standard), 6-8 hours (PGO)
-- **Tools**: Rust 1.86.0, LLVM 20, sccache, Python 3.11+, Node.js
-
-## Execution Order
-
-1. Swap allocation → 2. Rust setup → 3. Apply patches → 4. Build
-- PGO: Stage 1 (generate) → Stage 2 (profile) → Stage 3 (optimize)
-
-## Platform Variations
-
-| Platform | Runner | Arch | Container | Output |
-|----------|--------|------|-----------|--------|
-| Linux | ubuntu-latest | x64, arm64 | Debian (arm64 only) | .tar.xz |
-| Windows | windows-latest | x64 | None | .zip |
-
-- Linux arm64: Docker on macOS with QEMU
-- PGO stages run sequentially (Stage 1 → 2 → 3)
-
-## Cache & Maintenance
-
-- **sccache**: Caches compiled objects
-- **Cleanup**: Daily at 2 AM UTC, removes caches >1MB
-- **Upstream sync**: Daily at 11:40 AM UTC, creates/updates PR
-- **Bot**: `@f3liz-bot patch` generates per-file patches from PRs
+The Gecko version is `browser/config/version.txt` at the root of this tree; the
+upstream commit is `overlays/UPSTREAM_BASE`.
 
 ## License
 
