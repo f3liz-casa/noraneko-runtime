@@ -375,7 +375,7 @@ class AudioSourcePullListener : public MediaTrackListener {
                           uint32_t aFrequency)
       : mTrack(std::move(aTrack)),
         mPrincipalHandle(aPrincipalHandle),
-        mSineGenerator(MakeUnique<SineWaveGenerator<int16_t>>(
+        mSineGenerator(std::make_unique<SineWaveGenerator<int16_t>>(
             mTrack->mSampleRate, aFrequency)) {
     MOZ_COUNT_CTOR(AudioSourcePullListener);
   }
@@ -584,7 +584,7 @@ MediaEngineFake::MediaEngineFake() = default;
 MediaEngineFake::~MediaEngineFake() = default;
 
 void MediaEngineFake::EnumerateDevices(
-    MediaSourceEnum aMediaSource, MediaSinkEnum aMediaSink,
+    MediaSourceEnum aMediaSource, MediaSinkEnum aMediaSink, bool aChromeCaller,
     nsTArray<RefPtr<MediaDevice>>* aDevices) {
   AssertIsOnOwningThread();
   using IsScary = MediaDevice::IsScary;

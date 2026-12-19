@@ -30,6 +30,7 @@ use crate::profiler::{self, TransactionProfile};
 use crate::render_backend::{DataStores, DlStores, ScratchBuffer};
 use crate::renderer::{GpuBufferBuilder, GpuBufferBuilderF, GpuBufferBuilderI, GpuBufferF, GpuBufferI};
 use crate::renderer::{GpuBufferEdges, PathEdgeBufferBuilder};
+use crate::path_tiler::PathTiler;
 use crate::render_target::{PictureCacheTarget, PictureCacheTargetKind};
 use crate::render_target::{RenderTargetContext, RenderTargetKind, RenderTarget};
 use crate::render_task_graph::{Pass, RenderTaskGraph, RenderTaskId, SubPassSurface};
@@ -110,6 +111,9 @@ pub struct FrameBuilder {
     composite_state_prealloc: CompositeStatePreallocator,
     #[cfg_attr(feature = "capture", serde(skip))]
     plane_splitters: Vec<PlaneSplitter>,
+    /// Retained between frames to reuse its allocations.
+    #[cfg_attr(feature = "capture", serde(skip))]
+    path_tiler: PathTiler,
 }
 
 pub struct FrameBuildingContext<'a> {
@@ -121,6 +125,7 @@ pub struct FrameBuildingContext<'a> {
     pub debug_override: &'a SceneDebugOverride,
     pub fb_config: &'a FrameBuilderConfig,
     pub root_spatial_node_index: SpatialNodeIndex,
+    pub dl_stores: &'a DlStores,
 }
 
 impl<'a> FrameBuildingContext<'a> {
@@ -162,6 +167,12 @@ pub struct FrameBuildingState<'a> {
     pub cmd_buffers: &'a mut CommandBufferList,
     pub clip_tree: &'a ClipTree,
     pub frame_gpu_data: &'a mut GpuBufferBuilder,
+    /// Whether primitives can use `QuadRenderStrategy::Path`.
+    pub path_rendering_enabled: bool,
+    /// Whether quad primitives can apply a rounded rectangle clip in the shader
+    /// instead of using a clip mask. Disabled with SWGL, where the clip makes
+    /// the quad shaders skip their span functions.
+    pub quad_rounded_clip_enabled: bool,
     /// When using a render task to produce pixels that are associated with
     /// an image key (for example snapshotted pictures), inserting the image
     /// key / task id association in this hashmap allows the image item to
@@ -264,6 +275,7 @@ impl FrameBuilder {
             prim_headers_prealloc: Preallocator::new(0),
             composite_state_prealloc: CompositeStatePreallocator::default(),
             plane_splitters: Vec::new(),
+            path_tiler: PathTiler::new(),
         }
     }
 
@@ -318,6 +330,7 @@ impl FrameBuilder {
             debug_override,
             fb_config: &scene.config,
             root_spatial_node_index,
+            dl_stores,
         };
 
         scene.picture_graph.build_update_passes(
@@ -375,6 +388,14 @@ impl FrameBuilder {
             tile_caches,
             &frame_context,
             &mut scratch.primitive.frame.backdrop_captures,
+        );
+
+        let slice_ids = tile_cache_slice_ids(&scene.tile_cache_pictures, &scene.prim_store.pictures);
+        let backdrop_root_regions = crate::tile_cache::backdrop_root_regions(
+            &slice_ids,
+            tile_caches,
+            &scratch.primitive.frame.backdrop_captures,
+            frame_context.spatial_tree,
         );
 
         // In order to handle picture snapshots consistently we need
@@ -454,7 +475,7 @@ impl FrameBuilder {
                 }
             }
 
-            for pic_index in scene.tile_cache_pictures.iter().rev() {
+            for (position, pic_index) in scene.tile_cache_pictures.iter().enumerate().rev() {
                 if !render_picture_cache_slices {
                     break;
                 }
@@ -465,6 +486,14 @@ impl FrameBuilder {
                         let tile_cache = tile_caches
                             .get_mut(&slice_id)
                             .expect("bug: non-existent tile cache");
+
+                        tile_cache.update_backdrop_sample_rects(
+                            position,
+                            &backdrop_root_regions,
+                            &scratch.primitive.frame.backdrop_captures,
+                            &scratch.primitive.frame.required_backdrop_chains,
+                            spatial_tree,
+                        );
 
                         let mut visibility_state = FrameVisibilityState {
                             clip_store: &mut scene.clip_store,
@@ -543,6 +572,32 @@ impl FrameBuilder {
             &frame_context,
             composite_state);
 
+        // Whether a backdrop-filter is drawn depends on which tiles of its slice
+        // are, so this runs once all of them that won't be are hidden, and all
+        // that will be redrawn are dirty.
+        if render_picture_cache_slices {
+            for tile_cache in tile_caches.values_mut() {
+                tile_cache.cull_tiles(
+                    resource_cache,
+                    composite_state,
+                    frame_context.root_spatial_node_index,
+                    frame_context.global_screen_device_rect,
+                    frame_context.spatial_tree,
+                );
+            }
+            crate::tile_cache::update_cross_slice_backdrops(
+                &slice_ids,
+                tile_caches,
+                &mut scratch.primitive.frame.backdrop_captures,
+                &scratch.primitive.frame.required_backdrop_chains,
+                crate::tile_cache::supports_dirty_rects(
+                    &composite_state.compositor_kind,
+                    scene.config.gpu_supports_render_target_partial_update,
+                ),
+                frame_context.spatial_tree,
+            );
+        }
+
         profile.start_time(profiler::FRAME_PREPARE_TIME);
 
         let mut picture_scratch_handles = frame_memory.new_vec_with_capacity(n_pics);
@@ -568,6 +623,8 @@ impl FrameBuilder {
             frame_gpu_data,
             image_dependencies: FastHashMap::default(),
             picture_scratch_handles: &mut picture_scratch_handles,
+            path_rendering_enabled: !debug_flags.contains(DebugFlags::DISABLE_DIRECT_PATH_FILL),
+            quad_rounded_clip_enabled: !scene.config.is_software,
         };
 
 
@@ -766,6 +823,8 @@ impl FrameBuilder {
             &frame_memory,
         );
 
+        profile.set(profiler::PATH_FILLS, scratch.primitive.frame.path_prims.len());
+
         let mut passes = frame_memory.new_vec();
         let mut has_texture_cache_tasks = false;
         let mut prim_headers = PrimitiveHeaders::new(&frame_memory);
@@ -794,6 +853,7 @@ impl FrameBuilder {
                     tile_caches,
                     root_spatial_node_index: spatial_tree.root_reference_frame_index(),
                     frame_memory: &mut frame_memory,
+                    profile,
                 };
 
                 let pass = build_render_pass(
@@ -807,6 +867,7 @@ impl FrameBuilder {
                     &mut z_generator,
                     &scene.prim_instances,
                     &cmd_buffers,
+                    &mut self.path_tiler,
                 );
 
                 has_texture_cache_tasks |= !pass.texture_cache.is_empty();
@@ -830,6 +891,7 @@ impl FrameBuilder {
                     tile_caches,
                     root_spatial_node_index: spatial_tree.root_reference_frame_index(),
                     frame_memory: &mut frame_memory,
+                    profile,
                 };
 
                 self.build_composite_pass(
@@ -1165,6 +1227,7 @@ pub fn build_render_pass(
     z_generator: &mut ZBufferIdGenerator,
     prim_instances: &[PrimitiveInstance],
     cmd_buffers: &CommandBufferList,
+    path_tiler: &mut PathTiler,
 ) -> RenderPass {
     tracy_rs::profile_scope!("build_render_pass");
 
@@ -1195,6 +1258,7 @@ pub fn build_render_pass(
                                 gpu_buffer_builder,
                                 render_tasks,
                                 transforms,
+                                path_tiler,
                             );
                         }
 
@@ -1217,6 +1281,7 @@ pub fn build_render_pass(
                                 gpu_buffer_builder,
                                 render_tasks,
                                 transforms,
+                                path_tiler,
                             );
                         }
 
@@ -1254,7 +1319,15 @@ pub fn build_render_pass(
                             &ctx.frame_memory,
                         );
 
-                        let mut batch_builder = BatchBuilder::new(batcher);
+                        let task_visible_rect = dirty_rect
+                            .translate(-target_rect.min.to_vector())
+                            .intersection_unchecked(&DeviceIntRect::from_size(target_rect.size()));
+                        let mut batch_builder = BatchBuilder::new(
+                            batcher,
+                            task_visible_rect,
+                            pic_task.content_origin,
+                        );
+                        path_tiler.begin_target(DeviceIntRect::from_size(target_rect.size()));
 
                         cmd_buffer.iter_prims(&mut |cmd, spatial_node_index, segments| {
                             batch_builder.add_prim_to_batch(
@@ -1270,6 +1343,7 @@ pub fn build_render_pass(
                                 z_generator,
                                 prim_instances,
                                 gpu_buffer_builder,
+                                path_tiler,
                                 segments,
                             );
                         });
@@ -1327,6 +1401,7 @@ pub fn build_render_pass(
                         gpu_buffer_builder,
                         render_tasks,
                         transforms,
+                        path_tiler,
                     );
                 }
             }
@@ -1345,6 +1420,7 @@ pub fn build_render_pass(
         prim_instances,
         cmd_buffers,
         gpu_buffer_builder,
+        path_tiler,
     );
     pass.alpha.build(
         ctx,
@@ -1355,6 +1431,7 @@ pub fn build_render_pass(
         prim_instances,
         cmd_buffers,
         gpu_buffer_builder,
+        path_tiler,
     );
 
     for target in &mut pass.texture_cache.values_mut() {
@@ -1367,6 +1444,7 @@ pub fn build_render_pass(
             prim_instances,
             cmd_buffers,
             gpu_buffer_builder,
+            path_tiler,
         );
     }
 
@@ -1451,4 +1529,18 @@ impl Frame {
         // or external surfaces being updated).
         self.passes.is_empty()
     }
+}
+
+/// The slice ids of the picture cache slices, bottom-up.
+fn tile_cache_slice_ids(
+    tile_cache_pictures: &[PictureIndex],
+    pictures: &[PictureInstance],
+) -> Vec<SliceId> {
+    tile_cache_pictures
+        .iter()
+        .map(|pic_index| match pictures[pic_index.0 as usize].raster_config {
+            Some(RasterConfig { composite_mode: PictureCompositeMode::TileCache { slice_id }, .. }) => slice_id,
+            _ => panic!("bug: not a tile cache"),
+        })
+        .collect()
 }

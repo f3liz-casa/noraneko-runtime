@@ -97,10 +97,10 @@ class ArrayObject;
  *
  * ES2025 draft rev ac21460fedf4b926520b06c9820bdbebad596a8b
  *
- * |id| must be "length", |desc| is the new non-accessor descriptor, and
- * |result| receives an error code if the change is invalid.
+ * |desc| is the new non-accessor descriptor for "length", and |result|
+ * receives an error code if the change is invalid.
  */
-extern bool ArraySetLength(JSContext* cx, Handle<ArrayObject*> obj, HandleId id,
+extern bool ArraySetLength(JSContext* cx, Handle<ArrayObject*> obj,
                            Handle<PropertyDescriptor> desc,
                            ObjectOpResult& result);
 
@@ -264,7 +264,7 @@ class ObjectElements {
                                     IntegrityLevel level);
 
   friend bool ArraySetLength(JSContext* cx, Handle<ArrayObject*> obj,
-                             HandleId id, Handle<PropertyDescriptor> desc,
+                             Handle<PropertyDescriptor> desc,
                              ObjectOpResult& result);
 
   // The NumShiftedElementsBits high bits of this are used to store the
@@ -374,18 +374,18 @@ class ObjectElements {
 
   uint32_t getInitializedLength() const { return initializedLength; }
 
-  static int offsetOfFlags() {
+  static constexpr int offsetOfFlags() {
     return int(offsetof(ObjectElements, flags)) - int(sizeof(ObjectElements));
   }
-  static int offsetOfInitializedLength() {
+  static constexpr int offsetOfInitializedLength() {
     return int(offsetof(ObjectElements, initializedLength)) -
            int(sizeof(ObjectElements));
   }
-  static int offsetOfCapacity() {
+  static constexpr int offsetOfCapacity() {
     return int(offsetof(ObjectElements, capacity)) -
            int(sizeof(ObjectElements));
   }
-  static int offsetOfLength() {
+  static constexpr int offsetOfLength() {
     return int(offsetof(ObjectElements, length)) - int(sizeof(ObjectElements));
   }
 
@@ -1730,6 +1730,9 @@ class NativeObject : public JSObject {
   void shrinkElements(JSContext* cx, uint32_t cap);
 
  private:
+  // Like growElements, but doesn't call Watchtower::watchFirstDenseElementAdd.
+  bool growElementsNoWatchtowerCheck(JSContext* cx, uint32_t newcap);
+
   // Run a post write barrier that encompasses multiple contiguous elements in a
   // single step.
   inline void elementsRangePostWriteBarrier(uint32_t start, uint32_t count);

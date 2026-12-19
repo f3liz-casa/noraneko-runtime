@@ -55,7 +55,6 @@
 #include "mozilla/ipc/IOThread.h"
 #include "mozilla/ipc/EnvironmentMap.h"
 #include "mozilla/ipc/NodeController.h"
-#include "mozilla/net/SocketProcessHost.h"
 #include "nsCharSeparatedTokenizer.h"
 #include "nsDirectoryService.h"
 #include "nsDirectoryServiceDefs.h"
@@ -380,7 +379,7 @@ GeckoChildProcessHost::GeckoChildProcessHost(GeckoProcessType aProcessType,
       mChildID(++gChildCounter),
       mIsFileContent(aIsFileContent),
       mMonitor("mozilla.ipc.GeckoChildProcessHost.mMonitor"),
-      mLaunchOptions(MakeUnique<base::LaunchOptions>()),
+      mLaunchOptions(std::make_unique<base::LaunchOptions>()),
       mInitialChannelId(nsID::GenerateUUID()),
       mProcessState(CREATING_CHANNEL),
 #ifdef XP_WIN
@@ -692,7 +691,7 @@ bool ResolveChildProcessPathFromPlistForTesting(
 // static
 mozilla::BinPathType BaseProcessLauncher::GetPathToBinary(
     FilePath& exePath, GeckoProcessType processType,
-    SandboxingKind utilitySandbox) {
+    [[maybe_unused]] SandboxingKind utilitySandbox) {
   exePath = {};
   BinPathType pathType = XRE_GetChildProcBinPathType(processType);
 
@@ -852,14 +851,6 @@ void GeckoChildProcessHost::InitWindowsGroupID() {
 }
 #endif
 
-bool GeckoChildProcessHost::SyncLaunch(geckoargs::ChildProcessArgs aExtraOpts,
-                                       int aTimeoutMs) {
-  if (!AsyncLaunch(std::move(aExtraOpts))) {
-    return false;
-  }
-  return WaitUntilConnected(aTimeoutMs);
-}
-
 // Note: for most process types, we currently call AsyncLaunch, and therefore
 // the *ProcessLauncher constructor, on the main thread, while the
 // ProcessLauncher methods to actually execute the launch are called on the IO
@@ -962,18 +953,18 @@ bool GeckoChildProcessHost::AsyncLaunch(
                       TimeStamp::Now() - startTimeStamp);
 
                   MonitorAutoLock lock(mMonitor);
-                  // The OnChannel{Connected,Error} may have already advanced
-                  // the state.
-                  if (mProcessState < PROCESS_CREATED) {
-                    mProcessState = PROCESS_CREATED;
-                  }
+                  MOZ_ASSERT(mProcessState ==
+                             (mProcessType == GeckoProcessType_ForkServer
+                                  ? CREATING_CHANNEL
+                                  : CHANNEL_INITIALIZED));
+                  mProcessState = PROCESS_CREATED;
                   lock.Notify();
                 }
                 return ProcessHandlePromise::CreateAndResolve(
                     GetChildProcessHandle(), __func__);
               },
               [self = RefPtr{this}, this](const LaunchError aError) {
-                // WaitUntilConnected might be waiting for us to signal.
+                // WaitForProcessHandle might be waiting for us to signal.
                 // If something failed let's set the error state and notify.
                 CHROMIUM_LOG(ERROR)
                     << "Failed to launch "
@@ -1009,14 +1000,14 @@ bool GeckoChildProcessHost::AsyncLaunch(
   return true;
 }
 
-void GeckoChildProcessHost::OnProcessLaunchError(const LaunchError aError) {
+void GeckoChildProcessHost::OnProcessLaunchError(const LaunchError /*aError*/) {
   MonitorAutoLock lock(mMonitor);
   mProcessState = PROCESS_ERROR;
   lock.Notify();
 }
 
-bool GeckoChildProcessHost::WaitUntilConnected(int32_t aTimeoutMs) {
-  AUTO_PROFILER_LABEL("GeckoChildProcessHost::WaitUntilConnected", OTHER);
+bool GeckoChildProcessHost::WaitForProcessHandle(int32_t aTimeoutMs) {
+  AUTO_PROFILER_LABEL("GeckoChildProcessHost::WaitForProcessHandle", OTHER);
 
   // NB: this uses a different mechanism than the chromium parent
   // class.
@@ -1030,12 +1021,7 @@ bool GeckoChildProcessHost::WaitUntilConnected(int32_t aTimeoutMs) {
 
   // We'll receive several notifications, we need to exit when we
   // have either successfully launched or have timed out.
-  while (mProcessState != PROCESS_CONNECTED) {
-    // If there was an error then return it, don't wait out the timeout.
-    if (mProcessState == PROCESS_ERROR) {
-      break;
-    }
-
+  while (mProcessState < PROCESS_CREATED) {
     CVStatus status = lock.Wait(timeout);
     if (status == CVStatus::Timeout) {
       break;
@@ -1047,32 +1033,23 @@ bool GeckoChildProcessHost::WaitUntilConnected(int32_t aTimeoutMs) {
       waitStart = current;
     }
   }
+  MOZ_ASSERT(mProcessState != PROCESS_CREATED || GetChildProcessHandle());
 
-  return mProcessState == PROCESS_CONNECTED;
-}
-
-bool GeckoChildProcessHost::WaitForProcessHandle() {
-  MonitorAutoLock lock(mMonitor);
-  while (mProcessState < PROCESS_CREATED) {
-    lock.Wait();
-  }
-  MOZ_ASSERT(mProcessState == PROCESS_ERROR || GetChildProcessHandle());
-
-  return mProcessState < PROCESS_ERROR;
+  return mProcessState == PROCESS_CREATED;
 }
 
 bool GeckoChildProcessHost::LaunchAndWaitForProcessHandle(
-    geckoargs::ChildProcessArgs aExtraOpts) {
+    geckoargs::ChildProcessArgs aExtraOpts, int32_t aTimeoutMs) {
   if (!AsyncLaunch(std::move(aExtraOpts))) {
     return false;
   }
-  return WaitForProcessHandle();
+  return WaitForProcessHandle(aTimeoutMs);
 }
 
 bool GeckoChildProcessHost::InitializeChannel(
     IPC::Channel::ChannelHandle* aClientHandle) {
   mNodeController = NodeController::GetSingleton();
-  if (!mNodeController->InviteChildProcess(this, aClientHandle, &mInitialPort,
+  if (!mNodeController->InviteChildProcess(aClientHandle, &mInitialPort,
                                            getter_AddRefs(mNodeChannel))) {
     return false;
   }
@@ -1155,8 +1132,8 @@ class IPCLaunchThreadObserver final : public nsIObserver {
 NS_IMPL_ISUPPORTS(IPCLaunchThreadObserver, nsIObserver, nsISupports)
 
 NS_IMETHODIMP
-IPCLaunchThreadObserver::Observe(nsISupports* aSubject, const char* aTopic,
-                                 const char16_t* aData) {
+IPCLaunchThreadObserver::Observe(nsISupports* /*aSubject*/, const char* aTopic,
+                                 const char16_t* /*aData*/) {
   MOZ_RELEASE_ASSERT(strcmp(aTopic, "xpcom-shutdown-threads") == 0);
 
   nsCOMPtr<nsIThread> thread;
@@ -1197,7 +1174,7 @@ void
 AddAppDirToCommandLine(CommandLine& aCmdLine, nsIFile* aAppDir)
 #else
 AddAppDirToCommandLine(geckoargs::ChildProcessArgs& aCmdLine,
-                       nsIFile* aAppDir, nsIFile* aProfileDir)
+                       nsIFile* aAppDir, [[maybe_unused]] nsIFile* aProfileDir)
 #endif
 {
   // Content processes need access to application resources, so pass
@@ -1560,8 +1537,6 @@ RefPtr<ProcessLaunchPromise> IosProcessLauncher::DoLaunch() {
   ExtensionKitProcess::Kind kind = ExtensionKitProcess::Kind::WebContent;
   if (mProcessType == GeckoProcessType_GPU) {
     kind = ExtensionKitProcess::Kind::Rendering;
-  } else if (mProcessType == GeckoProcessType_Socket) {
-    kind = ExtensionKitProcess::Kind::Networking;
   }
 
   DarwinObjectPtr<xpc_object_t> bootstrapMessage =
@@ -1757,7 +1732,7 @@ Result<Ok, LaunchError> WindowsProcessLauncher::DoSetup() {
   }
 
 #  if defined(MOZ_SANDBOX)
-  mResults.mSandboxBroker = MakeUnique<SandboxBroker>();
+  mResults.mSandboxBroker = std::make_unique<SandboxBroker>();
 
   // XXX: Bug 1124167: We should get rid of the process specific logic for
   // sandboxing in this class at some point. Unfortunately it will take a bit
@@ -1814,15 +1789,6 @@ Result<Ok, LaunchError> WindowsProcessLauncher::DoSetup() {
         if (NS_WARN_IF(
                 !mResults.mSandboxBroker->SetSecurityLevelForRDDProcess())) {
           return Err(LaunchError("SetSecurityLevelForRDDProcess"));
-        }
-        mUseSandbox = true;
-      }
-      break;
-    case GeckoProcessType_Socket:
-      if (!PR_GetEnv("MOZ_DISABLE_SOCKET_PROCESS_SANDBOX")) {
-        if (NS_WARN_IF(
-                !mResults.mSandboxBroker->SetSecurityLevelForSocketProcess())) {
-          return Err(LaunchError("SetSecurityLevelForSocketProcess"));
         }
         mUseSandbox = true;
       }
@@ -1947,18 +1913,6 @@ bool GeckoChildProcessHost::OpenPrivilegedHandle(base::ProcessId aPid) {
   return base::OpenPrivilegedProcessHandle(aPid, &mChildProcessHandle);
 }
 
-void GeckoChildProcessHost::OnChannelConnected(base::ProcessId peer_pid) {
-  {
-    mozilla::AutoWriteLock hLock(mHandleLock);
-    if (!OpenPrivilegedHandle(peer_pid)) {
-      MOZ_CRASH("can't open handle to child process");
-    }
-  }
-  MonitorAutoLock lock(mMonitor);
-  mProcessState = PROCESS_CONNECTED;
-  lock.Notify();
-}
-
 RefPtr<ProcessHandlePromise> GeckoChildProcessHost::WhenProcessHandleReady() {
   MOZ_ASSERT(mHandlePromise != nullptr);
   return mHandlePromise;
@@ -2041,9 +1995,6 @@ bool GeckoChildProcessHost::StartMacSandbox(int aArgc, char** aArgv,
       break;
     case GeckoProcessType_RDD:
       sandboxType = RDDProcessHost::GetMacSandboxType();
-      break;
-    case GeckoProcessType_Socket:
-      sandboxType = net::SocketProcessHost::GetMacSandboxType();
       break;
     case GeckoProcessType_GMPlugin:
       sandboxType = gmp::GMPProcessParent::GetMacSandboxType();

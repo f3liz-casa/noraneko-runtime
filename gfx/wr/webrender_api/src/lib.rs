@@ -24,7 +24,6 @@
 )]
 
 
-pub extern crate crossbeam_channel;
 pub extern crate euclid;
 
 extern crate app_units;
@@ -88,6 +87,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::os::raw::c_void;
 use peek_poke::PeekPoke;
+
+pub(crate) type FastHashMap<K, V> = rustc_hash::FxHashMap<K, V>;
 
 /// Defined here for cbindgen
 pub const MAX_RENDER_TASK_SIZE: i32 = 16384;
@@ -664,6 +665,10 @@ pub enum BoolParameter {
 #[repr(u32)]
 pub enum IntParameter {
     BatchedUploadThreshold = 0,
+    /// The number of samples per pixel used to rasterize path tiles: 0 for
+    /// analytical anti-aliasing, 1 to 4 for 4 samples, 8 otherwise. Software
+    /// WebRender always uses 4 samples.
+    PathAaSamples = 1,
 }
 
 /// Floating point configuration option.
@@ -839,6 +844,10 @@ bitflags! {
         /// incorrect after the flag is cleared until they are invalidated.
         /// Useful to benchmark frame building on its own.
         const SKIP_RENDERING = (1 as u64) << 38;
+        /// Don't fill solid color primitives clipped by a path directly in
+        /// their destination target. They go through an intermediate target
+        /// and a path clip mask instead.
+        const DISABLE_DIRECT_PATH_FILL = (1 as u64) << 39;
     }
 }
 

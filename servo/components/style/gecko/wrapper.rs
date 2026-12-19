@@ -30,19 +30,15 @@ use crate::gecko_bindings::bindings::Gecko_ElementHasAnimations;
 use crate::gecko_bindings::bindings::Gecko_ElementHasCSSAnimations;
 use crate::gecko_bindings::bindings::Gecko_ElementHasCSSTransitions;
 use crate::gecko_bindings::bindings::Gecko_ElementState;
-use crate::gecko_bindings::bindings::Gecko_GetActiveLinkAttrDeclarationBlock;
 use crate::gecko_bindings::bindings::Gecko_GetAnimationEffectCount;
 use crate::gecko_bindings::bindings::Gecko_GetAnimationRule;
 use crate::gecko_bindings::bindings::Gecko_GetExtraContentStyleDeclarations;
 use crate::gecko_bindings::bindings::Gecko_GetStyleAttrDeclarationBlock;
-use crate::gecko_bindings::bindings::Gecko_GetUnvisitedLinkAttrDeclarationBlock;
-use crate::gecko_bindings::bindings::Gecko_GetVisitedLinkAttrDeclarationBlock;
 use crate::gecko_bindings::bindings::Gecko_IsSignificantChild;
 use crate::gecko_bindings::bindings::Gecko_MatchLang;
 use crate::gecko_bindings::bindings::Gecko_UpdateAnimations;
 use crate::gecko_bindings::structs;
 use crate::gecko_bindings::structs::ELEMENT_HANDLED_SNAPSHOT;
-use crate::gecko_bindings::structs::ELEMENT_HAS_ANIMATION_ONLY_DIRTY_DESCENDANTS_FOR_SERVO;
 use crate::gecko_bindings::structs::ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO;
 use crate::gecko_bindings::structs::ELEMENT_HAS_SNAPSHOT;
 use crate::gecko_bindings::structs::EffectCompositor_CascadeLevel as CascadeLevel;
@@ -54,13 +50,13 @@ use crate::gecko_bindings::structs::{nsAtom, nsIContent, nsINode_BooleanFlag};
 use crate::global_style_data::GLOBAL_STYLE_DATA;
 use crate::invalidation::element::restyle_hints::RestyleHint;
 use crate::properties::{
-    ComputedValues, Importance, OwnedPropertyDeclarationId, PropertyDeclaration,
-    PropertyDeclarationBlock, PropertyDeclarationId, PropertyDeclarationIdSet,
+    ComputedValues, OwnedPropertyDeclarationId, PropertyDeclarationBlock, PropertyDeclarationId,
+    PropertyDeclarationIdSet,
     animated_properties::{AnimationValue, AnimationValueMap},
 };
 use crate::rule_tree::CascadeLevel as ServoCascadeLevel;
 use crate::rule_tree::CascadeOrigin as ServoCascadeOrigin;
-use crate::rule_tree::{StyleSource, StyleSourceBorrow};
+use crate::rule_tree::StyleSourceBorrow;
 use crate::selector_parser::{AttrValue, Lang};
 use crate::shared_lock::{Locked, SharedRwLock};
 use crate::string_cache::{Atom, Namespace, WeakAtom, WeakNamespace};
@@ -74,7 +70,6 @@ use euclid::default::Size2D;
 use nsstring::nsString;
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
 use selectors::bloom::{BLOOM_HASH_MASK, BloomFilter};
-use selectors::matching::VisitedHandlingMode;
 use selectors::matching::{ElementSelectorFlags, MatchingContext};
 use selectors::sink::Push;
 use selectors::{Element, OpaqueElement};
@@ -658,6 +653,37 @@ impl<'le> GeckoElement<'le> {
         unsafe { self.0.mServoData.get().as_ref() }
     }
 
+    /// Like `TElement::clear_data`, but hands the detached data (if any) to the
+    /// caller instead of dropping it.
+    ///
+    /// # Safety
+    /// The caller must have exclusive access to the element and its style data.
+    pub unsafe fn take_data(&self) -> Option<Box<ElementDataWrapper>> {
+        #[cfg(debug_assertions)]
+        {
+            // Perform a mutable borrow of the data in debug builds. This serves as an assertion
+            // that there are no outstanding borrows when we detach the data.
+            let _ = self.mutate_data();
+        }
+        let ptr = self.0.mServoData.get();
+        unsafe {
+            // NOTE: When adding flags here consider whether they need to be dropped in
+            // Element::ClearServoData.
+            self.unset_flags(
+                ELEMENT_HAS_SNAPSHOT
+                    | ELEMENT_HANDLED_SNAPSHOT
+                    | structs::Element_kAllServoDescendantBits
+                    | NODE_NEEDS_FRAME,
+            );
+            if ptr.is_null() {
+                return None;
+            }
+            debug!("Detaching ElementData for {self:?}");
+            self.0.mServoData.set(ptr::null_mut());
+            Some(Box::from_raw(ptr))
+        }
+    }
+
     /// Returns whether any animation applies to this element.
     #[inline]
     pub fn has_any_animation(&self) -> bool {
@@ -828,10 +854,6 @@ impl<'le> GeckoElement<'le> {
             self, restyle_hint, change_hint
         );
         debug_assert!(unsafe { bindings::Gecko_IsMainThread() });
-        debug_assert!(
-            !(restyle_hint.has_animation_hint() && restyle_hint.has_non_animation_hint()),
-            "Animation restyle hints should not appear with non-animation restyle hints"
-        );
 
         let Some(mut data) = self.mutate_data() else {
             debug!("(Element not styled, discarding hints)");
@@ -840,11 +862,7 @@ impl<'le> GeckoElement<'le> {
 
         // Propagate the bit up the chain.
         unsafe {
-            if restyle_hint.has_animation_hint() {
-                bindings::Gecko_NoteAnimationOnlyDirtyElement(self.0);
-            } else {
-                bindings::Gecko_NoteDirtyElement(self.0);
-            }
+            bindings::Gecko_NoteDirtyElement(self.0);
         }
 
         data.hint.insert(restyle_hint);
@@ -980,6 +998,9 @@ fn selector_flags_to_node_flags(flags: ElementSelectorFlags) -> u32 {
     }
     if flags.contains(ElementSelectorFlags::MAY_HAVE_TREE_COUNTING_FUNCTION) {
         gecko_flags |= NodeSelectorFlags::MayHaveTreeCountingFunction.0;
+    }
+    if flags.contains(ElementSelectorFlags::CONTAINER_QUERY_WITH_UNPARSED_ATTR) {
+        gecko_flags |= NodeSelectorFlags::ContainerQueryWithUnparsedAttr.0;
     }
 
     gecko_flags
@@ -1353,26 +1374,9 @@ impl<'le> TElement for GeckoElement<'le> {
         unsafe { self.unset_flags(ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO) }
     }
 
-    #[inline]
-    fn has_animation_only_dirty_descendants(&self) -> bool {
-        self.flags() & ELEMENT_HAS_ANIMATION_ONLY_DIRTY_DESCENDANTS_FOR_SERVO != 0
-    }
-
-    unsafe fn set_animation_only_dirty_descendants(&self) {
-        self.set_flags(ELEMENT_HAS_ANIMATION_ONLY_DIRTY_DESCENDANTS_FOR_SERVO)
-    }
-
-    unsafe fn unset_animation_only_dirty_descendants(&self) {
-        unsafe { self.unset_flags(ELEMENT_HAS_ANIMATION_ONLY_DIRTY_DESCENDANTS_FOR_SERVO) }
-    }
-
     unsafe fn clear_descendant_bits(&self) {
         unsafe {
-            self.unset_flags(
-                ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO
-                    | ELEMENT_HAS_ANIMATION_ONLY_DIRTY_DESCENDANTS_FOR_SERVO
-                    | NODE_DESCENDANTS_NEED_FRAMES,
-            )
+            self.unset_flags(ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO | NODE_DESCENDANTS_NEED_FRAMES)
         }
     }
 
@@ -1428,26 +1432,7 @@ impl<'le> TElement for GeckoElement<'le> {
     }
 
     unsafe fn clear_data(&self) {
-        #[cfg(debug_assertions)]
-        {
-            // Perform a mutable borrow of the data in debug builds. This serves as an assertion
-            // that there are no outstanding borrows when we destroy the data.
-            let _ = self.mutate_data();
-        }
-        let ptr = self.0.mServoData.get();
-        unsafe {
-            self.unset_flags(
-                ELEMENT_HAS_SNAPSHOT
-                    | ELEMENT_HANDLED_SNAPSHOT
-                    | structs::Element_kAllServoDescendantBits
-                    | NODE_NEEDS_FRAME,
-            );
-            if !ptr.is_null() {
-                debug!("Dropping ElementData for {:?}", self);
-                let _data = Box::from_raw(self.0.mServoData.get());
-                self.0.mServoData.set(ptr::null_mut());
-            }
-        }
+        drop(unsafe { self.take_data() });
     }
 
     #[inline]
@@ -1462,11 +1447,10 @@ impl<'le> TElement for GeckoElement<'le> {
     #[inline]
     fn may_have_animations(&self) -> bool {
         if let Some(pseudo) = self.implemented_pseudo_element()
-            && pseudo.animations_stored_in_parent()
+            && pseudo.animations_stored_in_originating_element()
         {
-            // FIXME(emilio): When would the parent of a ::before / ::after
-            // pseudo-element be null?
-            return self.parent_element().is_some_and(|p| {
+            // FIXME(emilio): When would the originating element be null here?
+            return self.pseudo_element_originating_element().is_some_and(|p| {
                 p.as_node()
                     .get_bool_flag(nsINode_BooleanFlag::ElementHasAnimations)
             });
@@ -1645,34 +1629,17 @@ impl<'le> TElement for GeckoElement<'le> {
         }
     }
 
-    fn synthesize_presentational_hints_for_legacy_attributes<'a, V>(
-        &self,
-        visited_handling: VisitedHandlingMode,
-        hints: &mut V,
-    ) where
+    #[inline]
+    fn has_unique_presentational_hints(&self) -> bool {
+        // Mapped blocks are per-element.
+        self.has_attr_impl() && unsafe { (*self.0.mAttrs.mImpl.mPtr).mMappedAttributeBits != 0 }
+    }
+
+    fn synthesize_presentational_hints_for_legacy_attributes<'a, V>(&self, hints: &mut V)
+    where
         V: Push<ApplicableDeclarationBlock<'a>>,
         Self: 'a,
     {
-        use crate::properties::longhands::_x_lang::SpecifiedValue as SpecifiedLang;
-        use crate::properties::longhands::color::SpecifiedValue as SpecifiedColor;
-        use crate::stylesheets::layer_rule::LayerOrder;
-        use crate::values::specified::{color::Color, font::XTextScale};
-        use std::sync::LazyLock;
-
-        fn static_pres_hint(decl: PropertyDeclaration) -> StyleSource {
-            let global_style_data = &*GLOBAL_STYLE_DATA;
-            let pdb = PropertyDeclarationBlock::with_one(decl, Importance::Normal);
-            StyleSource::from_declarations(Arc::new_leaked(global_style_data.shared_lock.wrap(pdb)))
-        }
-
-        fn to_pres_hint<'a>(source: StyleSourceBorrow<'a>) -> ApplicableDeclarationBlock<'a> {
-            ApplicableDeclarationBlock::from_declarations(
-                source,
-                ServoCascadeLevel::new(ServoCascadeOrigin::PresHints),
-                LayerOrder::root(),
-            )
-        }
-
         /// # Safety
         ///
         /// The declarations must outlive `'a`. That's the case for the presentational hints below,
@@ -1680,36 +1647,16 @@ impl<'le> TElement for GeckoElement<'le> {
         unsafe fn pres_hint_from_raw<'a>(
             declarations: *const Locked<PropertyDeclarationBlock>,
         ) -> Option<ApplicableDeclarationBlock<'a>> {
+            use crate::stylesheets::layer_rule::LayerOrder;
+
             let declarations = unsafe { declarations.as_ref()? };
-            Some(to_pres_hint(StyleSourceBorrow::from_declarations(unsafe {
-                ArcBorrow::from_ref(declarations)
-            })))
+            Some(ApplicableDeclarationBlock::from_declarations(
+                StyleSourceBorrow::from_declarations(unsafe { ArcBorrow::from_ref(declarations) }),
+                ServoCascadeLevel::new(ServoCascadeOrigin::PresHints),
+                LayerOrder::root(),
+            ))
         }
 
-        static TABLE_COLOR_RULE: LazyLock<StyleSource> = LazyLock::new(|| {
-            static_pres_hint(PropertyDeclaration::Color(SpecifiedColor(
-                Color::InheritFromBodyQuirk,
-            )))
-        });
-        static MATHML_LANG_RULE: LazyLock<StyleSource> = LazyLock::new(|| {
-            static_pres_hint(PropertyDeclaration::XLang(SpecifiedLang(atom!("x-math"))))
-        });
-        static SVG_TEXT_DISABLE_SCALE_RULE: LazyLock<StyleSource> =
-            LazyLock::new(|| static_pres_hint(PropertyDeclaration::XTextScale(XTextScale::None)));
-
-        let ns = self.namespace_id();
-        // <th> elements get a default MozCenterOrInherit which may get overridden
-        if ns == structs::kNameSpaceID_XHTML as i32
-            && self.local_name().as_ptr() == atom!("table").as_ptr()
-            && self.as_node().owner_doc().quirks_mode() == QuirksMode::Quirks
-        {
-            hints.push(to_pres_hint(TABLE_COLOR_RULE.borrow()));
-        }
-        if ns == structs::kNameSpaceID_SVG as i32
-            && self.local_name().as_ptr() == atom!("text").as_ptr()
-        {
-            hints.push(to_pres_hint(SVG_TEXT_DISABLE_SCALE_RULE.borrow()));
-        }
         if let Some(hint) =
             unsafe { pres_hint_from_raw(bindings::Gecko_GetMappedAttributeDeclarations(self.0)) }
         {
@@ -1720,48 +1667,6 @@ impl<'le> TElement for GeckoElement<'le> {
             unsafe { pres_hint_from_raw(Gecko_GetExtraContentStyleDeclarations(self.0)) }
         {
             hints.push(hint);
-        }
-
-        // Support for link, vlink, and alink presentation hints on <body>
-        if self.is_link() {
-            // Unvisited vs. visited styles are computed up-front based on the
-            // visited mode (not the element's actual state).
-            let declarations = match visited_handling {
-                VisitedHandlingMode::AllLinksVisitedAndUnvisited => {
-                    unreachable!(
-                        "We should never try to selector match with \
-                         AllLinksVisitedAndUnvisited"
-                    );
-                },
-                VisitedHandlingMode::AllLinksUnvisited => unsafe {
-                    Gecko_GetUnvisitedLinkAttrDeclarationBlock(self.0)
-                },
-                VisitedHandlingMode::RelevantLinkVisited => unsafe {
-                    Gecko_GetVisitedLinkAttrDeclarationBlock(self.0)
-                },
-            };
-
-            if let Some(hint) = unsafe { pres_hint_from_raw(declarations) } {
-                hints.push(hint);
-            }
-
-            let active = self
-                .state()
-                .intersects(NonTSPseudoClass::Active.state_flag());
-            if active
-                && let Some(hint) =
-                    unsafe { pres_hint_from_raw(Gecko_GetActiveLinkAttrDeclarationBlock(self.0)) }
-            {
-                hints.push(hint);
-            }
-        }
-
-        // MathML's default lang has precedence over both `lang` and `xml:lang`
-        if !crate::pref!("mathml.font_family_math.enabled")
-            && ns == structs::kNameSpaceID_MathML as i32
-            && self.local_name().as_ptr() == atom!("math").as_ptr()
-        {
-            hints.push(to_pres_hint(MATHML_LANG_RULE.borrow()));
         }
     }
 

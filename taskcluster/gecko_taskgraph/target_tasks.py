@@ -68,6 +68,7 @@ UNCOMMON_TRY_TASK_LABELS = [
     # Can't actually run on try
     r"notarization",
     # not usually needed
+    r"^beetmover-integration-",
     "upload-symbols",
 ]
 
@@ -883,31 +884,10 @@ def target_tasks_custom_car_perf_testing(full_task_graph, parameters, graph_conf
         # Desktop and Android selection for CaR
         if accept_raptor_desktop_build(platform):
             if "browsertime" in try_name and "custom-car" in try_name:
-                # Bug 1898514: avoid tp6m or non-essential tp6 jobs in cron
-                if "tp6" in try_name and "essential" not in try_name:
-                    return False
-                # Bug 2008058 Linux CaR tp6 tests are broken
-                if "tp6" in try_name and "linux" in platform:
-                    return False
                 return True
         elif accept_raptor_android_build(platform):
             if "browsertime" in try_name and "cstm-car-m" in try_name:
                 if "hw-s24" in platform and "speedometer3" not in try_name:
-                    return False
-                if "jetstream3" in try_name:
-                    return True
-                # Bug 1898514 - Avoid tp6m or non-essential tp6 jobs in cron on non-a55 platform
-                # Bug 1961831 - Disable pageload tests temporarily during provider switch
-                if "tp6m" in try_name:
-                    return False
-                # Bug 1945165 - Disable ebay-kleinanzeigen on cstm-car-m because of permafail
-                if (
-                    "ebay-kleinanzeigen" in try_name
-                    and "ebay-kleinanzeigen-search" not in try_name
-                ):
-                    return False
-                # Bug 1960921 Disable ebay-kleinanzeigen-search on custom-car
-                if "ebay-kleinanzeigen-search" in try_name:
                     return False
                 return True
         return False
@@ -959,21 +939,10 @@ def target_tasks_general_perf_testing(full_task_graph, parameters, graph_config)
             # Bug 1961145 - Disable bing-search for test-windows11-64-24h2-shippable
             if "windows11" in platform and "bing-search" in try_name:
                 return False
-            # Bug 2074111 - Already running on macosx1500
-            if "macosx1470" in platform and (
-                "jetstream3" in try_name or "speedometer3" in try_name
-            ):
-                return False
             if "browsertime" in try_name:
-                if "chrome" in try_name or "custom-car" in try_name:
-                    # Bug 2049065: linux2404 chrome/custom-car tp6 and
-                    # chrome-unity-webgl are still broken
-                    if "linux2404" in platform and (
-                        "tp6" in try_name or "chrome-unity-webgl" in try_name
-                    ):
-                        return False
                 if "chrome" in try_name:
-                    if "tp6" in try_name and "essential" not in try_name:
+                    # Bug 2049065: linux2404 chrome-unity-webgl is still broken
+                    if "linux2404" in platform and "chrome-unity-webgl" in try_name:
                         return False
                     if "wasm-godot" in try_name:
                         return False
@@ -997,17 +966,6 @@ def target_tasks_general_perf_testing(full_task_graph, parameters, graph_config)
         # Android selection
         elif accept_raptor_android_build(platform):
             if "hw-s24" in platform and "speedometer3" not in try_name:
-                return False
-            # Bug 1929960 - Enable all chrome-m tp6m tests on a55 only
-            if "chrome-m" in try_name and "tp6m" in try_name and "hw-a55" in platform:
-                # Bug 1954923 - Disable ebay-kleinanzeigen
-                if "ebay-kleinanzeigen" in try_name and "search" not in try_name:
-                    return False
-                return True
-            if "chrome-m" in try_name and (
-                ("ebay" in try_name and "live" not in try_name)
-                or ("live" in try_name and "dailymail" in try_name)
-            ):
                 return False
             # Ignore all fennec tests here, we run those weekly
             if "fennec" in try_name:
@@ -1360,6 +1318,12 @@ def target_tasks_build_linux64_clang_trunk_perf(
     return [l for l, t in full_task_graph.tasks.items() if filter(t.label)]
 
 
+@register_target_task("linux64_mold_debug")
+def target_tasks_linux64_mold_debug(full_task_graph, parameters, graph_config):
+    """Select the linux64 debug build linked with mold"""
+    return ["build-linux64-mold/debug"]
+
+
 # Run Updatebot's cron job 4 times daily.
 @register_target_task("updatebot_cron")
 def target_tasks_updatebot_cron(full_task_graph, parameters, graph_config):
@@ -1514,11 +1478,14 @@ def target_tasks_codereview(full_task_graph, parameters, graph_config):
 
     def filter(task):
         # Ending tasks
-        if task.label == "code-review-issues":
+        if task.kind == "code-review":
             return True
 
         # Analyzer tasks
-        if task.attributes.get("code-review") is True:
+        if (
+            task.attributes.get("code-review") is True
+            or task.attributes.get("code-review-build-test") is True
+        ):
             return True
 
         return False
@@ -1929,7 +1896,9 @@ def target_tasks_snap_upstream_tasks(full_task_graph, parameters, graph_config):
 def target_tasks_nightly_android(full_task_graph, parameters, graph_config):
     def filter(task, parameters):
         # geckoview
-        if task.attributes.get("shipping_product") == "fennec" and task.kind in (
+        if task.attributes.get(
+            "shipping_product"
+        ) == "firefox-android" and task.kind in (
             "beetmover-geckoview",
             "upload-symbols",
         ):

@@ -109,8 +109,8 @@ class FakeAudioTrack : public ProcessedMediaTrack {
 
   void Destroy() override {
     MutexAutoLock lock(mMutex);
-    MOZ_RELEASE_ASSERT(!mMainThreadDestroyed);
-    mMainThreadDestroyed = true;
+    MOZ_RELEASE_ASSERT(!mDestroyed);
+    mDestroyed = true;
     mTimer->Cancel();
     mTimer = nullptr;
   }
@@ -146,7 +146,7 @@ class FakeAudioTrack : public ProcessedMediaTrack {
   static void FakeAudioTrackGenerateData(nsITimer* /*timer*/, void* closure) {
     auto t = static_cast<FakeAudioTrack*>(closure);
     MutexAutoLock lock(t->mMutex);
-    if (t->mMainThreadDestroyed) {
+    if (t->mDestroyed) {
       return;
     }
     CheckedInt<size_t> bufferSize(sizeof(int16_t));
@@ -234,6 +234,12 @@ class LoopbackTransport : public MediaTransportHandler {
                          // TODO: It probably makes sense to look
                          // this up internally
                          const nsTArray<NrIceStunAddr>& aStunAddrs) override {}
+
+  void SetCandidatePoolSize(
+      uint8_t aSize, bool aDefaultRouteOnly, bool aObfuscateAddresses,
+      const nsTArray<NrIceStunAddr>& aStunAddrs) override {}
+
+  void EmptyCandidatePool() override {}
 
   void ActivateTransport(
       const std::string& aTransportId, const std::string& aLocalUfrag,
@@ -577,7 +583,7 @@ class MediaPipelineTest : public ::testing::Test {
       // Leaving refinedFilter not set implies we want to just update with
       // the other side's SSRC
       if (!refinedFilter) {
-        refinedFilter = MakeUnique<MediaPipelineFilter>();
+        refinedFilter = std::make_unique<MediaPipelineFilter>();
         // Might not be safe, strictly speaking.
         refinedFilter->AddRemoteSSRC(p1_.GetLocalSSRC());
       }
@@ -754,7 +760,7 @@ TEST_F(MediaPipelineTest, TestAudioSendMux) {
 }
 
 TEST_F(MediaPipelineTest, TestAudioSendBundle) {
-  auto filter = MakeUnique<MediaPipelineFilter>();
+  auto filter = std::make_unique<MediaPipelineFilter>();
   // These durations have to be _extremely_ long to have any assurance that
   // some RTCP will be sent at all. This is because the first RTCP packet
   // is sometimes sent before the transports are ready, which causes it to
@@ -773,15 +779,15 @@ TEST_F(MediaPipelineTest, TestAudioSendBundle) {
 }
 
 TEST_F(MediaPipelineTest, TestAudioSendEmptyBundleFilter) {
-  auto filter = MakeUnique<MediaPipelineFilter>();
-  auto bad_answer_filter = MakeUnique<MediaPipelineFilter>();
+  auto filter = std::make_unique<MediaPipelineFilter>();
+  auto bad_answer_filter = std::make_unique<MediaPipelineFilter>();
   TestAudioReceiverBundle(std::move(filter), std::move(bad_answer_filter));
   // Filter is empty, so should drop everything.
   ASSERT_EQ(0, p2_.GetAudioRtpCountReceived());
 }
 
 TEST_F(MediaPipelineTest, TestAudioInactiveNoRecv) {
-  auto filter = MakeUnique<MediaPipelineFilter>();
+  auto filter = std::make_unique<MediaPipelineFilter>();
   TestAudioReceiverBundle(std::move(filter), nullptr,
                           {.activate_receive = false,
                            .ms_until_filter_update = 200,
@@ -806,7 +812,7 @@ class MockSourceMediaTrack : public SourceMediaTrack {
       MediaTrackListener* aListener) override {
     return GenericPromise::CreateAndResolve(true, __func__);
   }
-  void Destroy() override { mMainThreadDestroyed = true; }
+  void Destroy() override { mDestroyed = true; }
 };
 
 // A frame libwebrtc decodes itself reaches the track as an I420 copy in the

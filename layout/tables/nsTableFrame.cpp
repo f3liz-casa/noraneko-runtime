@@ -182,11 +182,11 @@ void nsTableFrame::Init(nsIContent* aContent, nsContainerFrame* aParent,
   if (!aPrevInFlow) {
     // If we're the first-in-flow, we manage the cell map & layout strategy that
     // get used by our continuation chain:
-    mCellMap = MakeUnique<nsTableCellMap>(*this, borderCollapse);
+    mCellMap = std::make_unique<nsTableCellMap>(*this, borderCollapse);
     if (IsAutoLayout()) {
-      mTableLayoutStrategy = MakeUnique<BasicTableLayoutStrategy>(this);
+      mTableLayoutStrategy = std::make_unique<BasicTableLayoutStrategy>(this);
     } else {
-      mTableLayoutStrategy = MakeUnique<FixedTableLayoutStrategy>(this);
+      mTableLayoutStrategy = std::make_unique<FixedTableLayoutStrategy>(this);
     }
   } else {
     // Set my isize, because all frames in a table flow are the same isize and
@@ -1963,9 +1963,9 @@ void nsTableFrame::DidSetComputedStyle(ComputedStyle* aOldComputedStyle) {
   bool isAuto = IsAutoLayout();
   if (isAuto != (LayoutStrategy()->GetType() == nsITableLayoutStrategy::Auto)) {
     if (isAuto) {
-      mTableLayoutStrategy = MakeUnique<BasicTableLayoutStrategy>(this);
+      mTableLayoutStrategy = std::make_unique<BasicTableLayoutStrategy>(this);
     } else {
-      mTableLayoutStrategy = MakeUnique<FixedTableLayoutStrategy>(this);
+      mTableLayoutStrategy = std::make_unique<FixedTableLayoutStrategy>(this);
     }
   }
 }
@@ -2749,7 +2749,8 @@ nscoord nsTableFrame::CalcDesiredBSize(const ReflowInput& aReflowInput,
   return desiredBSize;
 }
 
-static void ResizeCells(nsTableFrame& aTableFrame) {
+static void ResizeCells(nsTableFrame& aTableFrame,
+                        const ReflowInput& aReflowInput) {
   auto rowGroups = aTableFrame.OrderedGroups().mRowGroups;
   WritingMode wm = aTableFrame.GetWritingMode();
   ReflowOutput tableDesiredSize(wm);
@@ -2763,11 +2764,33 @@ static void ResizeCells(nsTableFrame& aTableFrame) {
     groupDesiredSize.SetSize(wm, rgFrame->GetLogicalSize(wm));
     groupDesiredSize.SetOverflowAreasToDesiredBounds();
 
-    nsTableRowFrame* rowFrame = rgFrame->GetFirstRow();
-    while (rowFrame) {
+    nsTableRowFrame* rowFrame;
+    for (rowFrame = rgFrame->GetFirstRow(); rowFrame;
+         rowFrame = rowFrame->GetNextRow()) {
       rowFrame->DidResize();
+    }
+
+    // Orthogonal cell content depends on the final row sizes, so it needs to
+    // be reflowed now that they have changed.
+    Maybe<ReflowInput> rgReflowInput;
+    if (rgFrame->ReflowOrthogonalCells(aTableFrame.PresContext(), [&]() {
+          if (!rgReflowInput) {
+            const LogicalSize rgAvailSize(wm, rgFrame->ISize(wm),
+                                          NS_UNCONSTRAINEDSIZE);
+            rgReflowInput.emplace(aTableFrame.PresContext(), aReflowInput,
+                                  rgFrame, rgAvailSize);
+          }
+          return &*rgReflowInput;
+        })) {
+      for (rowFrame = rgFrame->GetFirstRow(); rowFrame;
+           rowFrame = rowFrame->GetNextRow()) {
+        rowFrame->DidResize();
+      }
+    }
+
+    for (rowFrame = rgFrame->GetFirstRow(); rowFrame;
+         rowFrame = rowFrame->GetNextRow()) {
       rgFrame->ConsiderChildOverflow(groupDesiredSize.mOverflowAreas, rowFrame);
-      rowFrame = rowFrame->GetNextRow();
     }
     rgFrame->FinishAndStoreOverflow(&groupDesiredSize);
     tableDesiredSize.mOverflowAreas.UnionWith(groupDesiredSize.mOverflowAreas +
@@ -2871,7 +2894,7 @@ void nsTableFrame::DistributeBSizeToRows(const ReflowInput& aReflowInput,
   }
 
   if (amountUsed >= aAmount) {
-    ResizeCells(*this);
+    ResizeCells(*this, aReflowInput);
     return;
   }
 
@@ -3053,7 +3076,7 @@ void nsTableFrame::DistributeBSizeToRows(const ReflowInput& aReflowInput,
     bOriginRG = bEndRG;
   }
 
-  ResizeCells(*this);
+  ResizeCells(*this, aReflowInput);
 }
 
 nscoord nsTableFrame::GetColumnISizeFromFirstInFlow(int32_t aColIndex) {
@@ -3170,7 +3193,7 @@ Maybe<nscoord> nsTableFrame::GetNaturalBaselineBOffset(
 /* ----- global methods ----- */
 
 nsTableFrame* NS_NewTableFrame(PresShell* aPresShell, ComputedStyle* aStyle) {
-  return new (aPresShell) nsTableFrame(aStyle, aPresShell->GetPresContext());
+  return new nsTableFrame(aStyle, aPresShell->GetPresContext());
 }
 
 NS_IMPL_FRAMEARENA_HELPERS(nsTableFrame)
@@ -4436,7 +4459,7 @@ BCCorners::BCCorners(int32_t aNumCorners, int32_t aStartIndex) {
   NS_ASSERTION((aNumCorners > 0) && (aStartIndex >= 0), "program error");
   startIndex = aStartIndex;
   endIndex = aStartIndex + aNumCorners - 1;
-  corners = MakeUnique<BCCornerInfo[]>(aNumCorners);
+  corners = std::make_unique<BCCornerInfo[]>(aNumCorners);
 }
 
 struct BCCellBorders {
@@ -4456,7 +4479,7 @@ BCCellBorders::BCCellBorders(int32_t aNumBorders, int32_t aStartIndex) {
   NS_ASSERTION((aNumBorders > 0) && (aStartIndex >= 0), "program error");
   startIndex = aStartIndex;
   endIndex = aStartIndex + aNumBorders - 1;
-  borders = MakeUnique<BCCellBorder[]>(aNumBorders);
+  borders = std::make_unique<BCCellBorder[]>(aNumBorders);
 }
 
 // this function sets the new border properties and returns true if the border
@@ -5873,7 +5896,7 @@ bool BCPaintBorderIterator::SetDamageArea(const nsRect& aDirtyRect) {
                 1 + endRowIndex - startRowIndex);
 
   Reset();
-  mBlockDirInfo = MakeUnique<BCBlockDirSeg[]>(mDamageArea.ColCount() + 1);
+  mBlockDirInfo = std::make_unique<BCBlockDirSeg[]>(mDamageArea.ColCount() + 1);
   return true;
 }
 

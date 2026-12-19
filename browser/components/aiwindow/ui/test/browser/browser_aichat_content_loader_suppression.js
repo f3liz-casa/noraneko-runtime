@@ -118,6 +118,70 @@ add_task(async function test_loader_suppression_across_states() {
       await settle();
 
       Assert.ok(!loader(), "Spinner is hidden once generation finishes");
+
+      // State 5: the auto model is picked -> the spinner shows until the
+      // tool's action log replaces it, which then lists the model as a step.
+      const actionCards = () =>
+        chatContent.shadowRoot.querySelectorAll("ai-action-result");
+      dispatch({
+        role: "user",
+        convId: "c1",
+        ordinal: 4,
+        content: { body: "And now?" },
+      });
+      setGenerating(true);
+      await settle();
+
+      Assert.ok(loader(), "The spinner shows while the model is picked");
+      Assert.equal(
+        actionCards().length,
+        1,
+        "No action log shows while the model is picked"
+      );
+
+      dispatch({
+        role: "tool",
+        convId: "c1",
+        ordinal: 5,
+        content: { tool_call_id: "t2", name: "get_open_tabs", body: [] },
+        actionLog: {
+          uiType: "action-log",
+          pendingLabel: { l10nId: "action-log-getting-open-tabs" },
+          row: { labelL10nId: "action-log-got-open-tabs", items: [] },
+          modelName: "Model",
+        },
+      });
+      await settle();
+      const card = actionCards()[1];
+      Assert.ok(card, "The tool's action log shows");
+      Assert.ok(!loader(), "The action log replaces the spinner");
+      Assert.equal(
+        card.wrappedJSObject.labelL10nId,
+        "action-log-getting-open-tabs",
+        "The action log shows the tool's pending label"
+      );
+
+      dispatch({
+        role: "assistant",
+        convId: "c1",
+        ordinal: 6,
+        id: "a2",
+        content: { body: "Still two tabs." },
+        memoriesApplied: [],
+        modelName: "Model",
+      });
+      await settle();
+      Assert.equal(
+        actionCards().length,
+        2,
+        "The model step joins the tool's log"
+      );
+      Assert.ok(!card.hasAttribute("is-loading"), "The action log completes");
+      Assert.deepEqual(
+        card.wrappedJSObject.labelL10nArgs,
+        { count: 2 },
+        "The model and the tool are counted as steps"
+      );
     });
   });
 });

@@ -427,6 +427,12 @@ nsChangeHint nsStyleMargin::CalcDifference(
             nsChangeHint_ClearAncestorIntrinsics;
   }
 
+  if (mMarginTrim != aNewData.mMarginTrim) {
+    // Which margins are trimmed determines the used margins of our
+    // descendants, so they need to be reflowed as well.
+    hint |= NS_STYLE_HINT_REFLOW;
+  }
+
   if (mScrollMargin != aNewData.mScrollMargin) {
     // FIXME: Bug 1530253 Support re-snapping when scroll-margin changes.
     hint |= nsChangeHint_NeutralChange;
@@ -512,6 +518,7 @@ nsStyleBorder::nsStyleBorder()
 nsStyleBorder::nsStyleBorder(const nsStyleBorder& aSrc)
     : mBorderRadius(aSrc.mBorderRadius),
       mCornerShape(aSrc.mCornerShape),
+      mBorderShape(aSrc.mBorderShape),
       mBorderImageSource(aSrc.mBorderImageSource),
       mBorderImageWidth(aSrc.mBorderImageWidth),
       mBorderImageOutset(aSrc.mBorderImageOutset),
@@ -587,6 +594,10 @@ nsChangeHint nsStyleBorder::CalcDifference(
   }
 
   if (mCornerShape != aNewData.mCornerShape) {
+    return nsChangeHint_RepaintFrame;
+  }
+
+  if (mBorderShape != aNewData.mBorderShape) {
     return nsChangeHint_RepaintFrame;
   }
 
@@ -1105,7 +1116,7 @@ nsStylePosition::nsStylePosition()
       mMinHeight(StyleSize::Auto()),
       mMaxHeight(StyleMaxSize::None()),
       mPositionAnchor(StylePositionAnchorKeyword::Normal()),
-      mPositionVisibility(StylePositionVisibility::ANCHORS_VISIBLE),
+      mPositionVisibility(StylePositionVisibility::ANCHOR_VISIBLE),
       mPositionTryFallbacks(StylePositionTryFallbacks()),
       mPositionTryOrder(StylePositionTryOrder::Normal),
       mFlexBasis(StyleFlexBasis::Size(StyleSize::Auto())),
@@ -2635,6 +2646,13 @@ nsChangeHint nsStyleDisplay::CalcDifference(
     hint |= nsChangeHint_RepaintFrame;
   }
 
+  // Refresh the SVG resource reference even when adding or removing transform
+  // style, which skips CalcTransformPropertyDifference below.
+  if ((mOffsetPath.IsUrl() || aNewData.mOffsetPath.IsUrl()) &&
+      mOffsetPath != aNewData.mOffsetPath) {
+    hint |= nsChangeHint_UpdateEffects;
+  }
+
   /* If we've added or removed the transform property, we need to reconstruct
    * the frame to add or remove the view object, and also to handle abs-pos and
    * fixed-pos containers.
@@ -3105,6 +3123,7 @@ nsStyleText::nsStyleText(const nsStyleText& aSource)
       mWordBreak(aSource.mWordBreak),
       mOverflowWrap(aSource.mOverflowWrap),
       mTextAutospace(aSource.mTextAutospace),
+      mTextAutospaceSize(aSource.mTextAutospaceSize),
       mHyphens(aSource.mHyphens),
       mRubyAlign(aSource.mRubyAlign),
       mRubyPosition(aSource.mRubyPosition),
@@ -3168,7 +3187,8 @@ nsChangeHint nsStyleText::CalcDifference(const nsStyleText& aNewData) const {
       (mHyphenateLimitChars != aNewData.mHyphenateLimitChars) ||
       (mWebkitTextSecurity != aNewData.mWebkitTextSecurity) ||
       (mTextWrapStyle != aNewData.mTextWrapStyle) ||
-      (mTextAutospace != aNewData.mTextAutospace)) {
+      (mTextAutospace != aNewData.mTextAutospace) ||
+      (mTextAutospaceSize != aNewData.mTextAutospaceSize)) {
     return NS_STYLE_HINT_REFLOW;
   }
 

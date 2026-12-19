@@ -7,7 +7,6 @@
 #include "chrome/common/ipc_message_utils.h"
 #include "mojo/core/ports/name.h"
 #include "mozilla/ipc/IOThread.h"
-#include "mozilla/ipc/GeckoChildProcessHost.h"
 #include "mozilla/ipc/ProtocolMessageUtils.h"
 #include "mozilla/ipc/ProtocolUtils.h"
 #include "nsThreadUtils.h"
@@ -37,13 +36,11 @@ struct IPC::ParamTraits<mozilla::ipc::NodeChannel::Introduction> {
 namespace mozilla::ipc {
 
 NodeChannel::NodeChannel(const NodeName& aName, IPC::Channel* aChannel,
-                         Listener* aListener, base::ProcessId aPid,
-                         GeckoChildProcessHost* aChildProcessHost)
+                         Listener* aListener, base::ProcessId aPid)
     : mListener(aListener),
       mName(aName),
       mOtherPid(aPid),
-      mChannel(std::move(aChannel)),
-      mChildProcessHost(aChildProcessHost) {}
+      mChannel(std::move(aChannel)) {}
 
 NodeChannel::~NodeChannel() { Close(); }
 
@@ -126,16 +123,16 @@ void NodeChannel::SendEventMessage(UniquePtr<IPC::Message> aMessage) {
 
 void NodeChannel::RequestIntroduction(const NodeName& aPeerName) {
   MOZ_ASSERT(aPeerName != mojo::core::ports::kInvalidNodeName);
-  auto message = MakeUnique<IPC::Message>(MSG_ROUTING_CONTROL,
-                                          REQUEST_INTRODUCTION_MESSAGE_TYPE);
+  auto message = std::make_unique<IPC::Message>(
+      MSG_ROUTING_CONTROL, REQUEST_INTRODUCTION_MESSAGE_TYPE);
   IPC::MessageWriter writer(*message);
   WriteParam(&writer, aPeerName);
   SendMessage(std::move(message));
 }
 
 void NodeChannel::Introduce(Introduction aIntroduction) {
-  auto message =
-      MakeUnique<IPC::Message>(MSG_ROUTING_CONTROL, INTRODUCE_MESSAGE_TYPE);
+  auto message = std::make_unique<IPC::Message>(MSG_ROUTING_CONTROL,
+                                                INTRODUCE_MESSAGE_TYPE);
   IPC::MessageWriter writer(*message);
   WriteParam(&writer, std::move(aIntroduction));
   SendMessage(std::move(message));
@@ -145,8 +142,8 @@ void NodeChannel::DeadProxy(const NodeName& aProxyNode,
                             const PortName& aProxyPort) {
   MOZ_ASSERT(aProxyNode != mojo::core::ports::kInvalidNodeName);
   MOZ_ASSERT(aProxyPort != mojo::core::ports::kInvalidPortName);
-  auto message =
-      MakeUnique<IPC::Message>(MSG_ROUTING_CONTROL, DEAD_PROXY_MESSAGE_TYPE);
+  auto message = std::make_unique<IPC::Message>(MSG_ROUTING_CONTROL,
+                                                DEAD_PROXY_MESSAGE_TYPE);
   IPC::MessageWriter writer(*message);
   WriteParam(&writer, aProxyNode);
   WriteParam(&writer, aProxyPort);
@@ -157,8 +154,8 @@ void NodeChannel::AcceptInvite(const NodeName& aRealName,
                                const PortName& aInitialPort) {
   MOZ_ASSERT(aRealName != mojo::core::ports::kInvalidNodeName);
   MOZ_ASSERT(aInitialPort != mojo::core::ports::kInvalidPortName);
-  auto message =
-      MakeUnique<IPC::Message>(MSG_ROUTING_CONTROL, ACCEPT_INVITE_MESSAGE_TYPE);
+  auto message = std::make_unique<IPC::Message>(MSG_ROUTING_CONTROL,
+                                                ACCEPT_INVITE_MESSAGE_TYPE);
   IPC::MessageWriter writer(*message);
   WriteParam(&writer, aRealName);
   WriteParam(&writer, aInitialPort);
@@ -283,13 +280,6 @@ void NodeChannel::OnChannelConnected(base::ProcessId aPeerPid) {
   AssertIOThread();
 
   SetOtherPid(aPeerPid);
-
-  // We may need to tell the GeckoChildProcessHost which we were created by that
-  // the channel has been connected to unblock completing the process launch.
-  RefPtr<GeckoChildProcessHost> host(mChildProcessHost);
-  if (host) {
-    host->OnChannelConnected(aPeerPid);
-  }
 }
 
 void NodeChannel::OnChannelError() {

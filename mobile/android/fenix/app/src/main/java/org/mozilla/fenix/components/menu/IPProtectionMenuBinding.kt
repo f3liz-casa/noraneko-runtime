@@ -2,8 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-@file:OptIn(ExperimentalAndroidComponentsApi::class)
-
 package org.mozilla.fenix.components.menu
 
 import kotlinx.coroutines.CoroutineDispatcher
@@ -11,11 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.feature.ipprotection.store.state.IPProtectionState
+import mozilla.components.feature.ipprotection.store.state.UsageQuota
 import mozilla.components.feature.ipprotection.store.state.ipProtectionStatus
-import mozilla.components.feature.ipprotection.store.state.maxDataGb
 import mozilla.components.lib.state.helpers.AbstractBinding
 import org.mozilla.fenix.components.menu.store.IPProtectionMenuState
 
@@ -46,5 +43,5 @@ class IPProtectionMenuBinding(
 internal fun IPProtectionState.toMenuState() =
     IPProtectionMenuState(
         status = ipProtectionStatus,
-        dataLimitGb = if (maxDataBytes > 0) maxDataGb.toInt() else -1,
+        dataLimit = (usageQuota as? UsageQuota.Metered)?.max,
     )

@@ -738,7 +738,7 @@ export class UrlbarView {
     // focus) we should discard the telemetry event created when the view was
     // opened.
     if (!this.input.focused && !elementPicked) {
-      this.controller.engagementEvent.discard();
+      this.controller.session.discard();
     }
 
     window.removeEventListener("resize", this);
@@ -915,7 +915,7 @@ export class UrlbarView {
       }
     }
 
-    this.controller.engagementEvent.discard();
+    this.controller.session.discard();
     queryOptions.searchString = this.input.value;
     queryOptions.autofillIgnoresSelection = true;
     queryOptions.interactionType = "returned";
@@ -1457,7 +1457,7 @@ export class UrlbarView {
 
     // Discard tentative exposures. This is analogous to marking the
     // hypothetical hidden rows of hidden-exposure results as stale.
-    this.controller.engagementEvent.discardTentativeExposures();
+    this.controller.session.discardTentativeExposures();
 
     // Walk rows and find an insertion index for results. To avoid flicker, we
     // skip rows until we find one compatible with the result we want to apply.
@@ -1497,10 +1497,7 @@ export class UrlbarView {
           if (result.isHiddenExposure) {
             // Don't increment `rowIndex` because we're not actually updating
             // the row. We'll visit it again in the next iteration.
-            this.controller.engagementEvent.addExposure(
-              result,
-              this.#queryContext
-            );
+            this.controller.session.addExposure(result, this.#queryContext);
             continue;
           }
 
@@ -1570,19 +1567,17 @@ export class UrlbarView {
           includeHiddenExposures: true,
         });
       let canBeVisible =
-        newSpanCount <= this.#queryContext.maxResults && !seenMisplacedResult;
+        newSpanCount <= this.#queryContext.maxResultsActual &&
+        !seenMisplacedResult;
       if (result.isHiddenExposure) {
         if (canBeVisible) {
-          this.controller.engagementEvent.addExposure(
-            result,
-            this.#queryContext
-          );
+          this.controller.session.addExposure(result, this.#queryContext);
         } else {
           // Add a tentative exposure: The hypothetical row for this
           // hidden-exposure result can't be visible now, but as long as it were
           // not marked stale in a later update, it would be shown when stale
           // rows are removed.
-          this.controller.engagementEvent.addTentativeExposure(
+          this.controller.session.addTentativeExposure(
             result,
             this.#queryContext
           );
@@ -2518,7 +2513,11 @@ export class UrlbarView {
 
     item._content.id = item.id + "-inner";
 
-    item.toggleAttribute("is-top-pick", !!result.isBestMatch);
+    if (result.bestMatchType) {
+      item.setAttribute("top-pick-type", result.bestMatchType);
+    } else {
+      item.removeAttribute("top-pick-type");
+    }
 
     if (result.isBottomUrlSuggestion) {
       this.#updateRowContentForBottomUrl(item, result);
@@ -2551,7 +2550,8 @@ export class UrlbarView {
       result.type == UrlbarShared.RESULT_TYPE.SEARCH &&
       !result.payload.providesSearchMode &&
       !result.payload.inPrivateWindow &&
-      result.providerName != "UrlbarProviderQuickSuggest"
+      (result.providerName != "UrlbarProviderQuickSuggest" ||
+        result.payload.suggestionObject?.suggestionType == "temporal")
     ) {
       item.setAttribute(
         "type",
@@ -3137,10 +3137,7 @@ export class UrlbarView {
           (result.type == UrlbarShared.RESULT_TYPE.SEARCH &&
             result.payload.suggestion);
         if (result.exposureTelemetry) {
-          this.controller.engagementEvent.addExposure(
-            result,
-            this.#queryContext
-          );
+          this.controller.session.addExposure(result, this.#queryContext);
         }
 
         for (let target of item.querySelectorAll(
@@ -3199,9 +3196,11 @@ export class UrlbarView {
       isItemVisible &&
       // Show the search suggestions label only if there are other visible
       // results before this one that aren't the heuristic or suggestions.
+      // Also show the label for atypical search results that define their own.
       !(
         item.result.type == UrlbarShared.RESULT_TYPE.SEARCH &&
         item.result.payload.suggestion &&
+        !item.result.rowLabel &&
         seenOnlyHeuristicOrSearchSuggestions
       )
     ) {
@@ -3386,7 +3385,7 @@ export class UrlbarView {
 
     // Accept tentative exposures. This is analogous to unhiding the
     // hypothetical non-stale hidden rows of hidden-exposure results.
-    this.controller.engagementEvent.acceptTentativeExposures();
+    this.controller.session.acceptTentativeExposures();
   }
 
   #startRemoveStaleRowsTimer() {
@@ -4276,16 +4275,23 @@ export class UrlbarView {
 
   /**
    * The commands that open a result in a new tab or window. They're offered
-   * alongside a result's own menu commands, gated on `contextMenu.featureGate`.
+   * alongside a result's own menu commands, gated on
+   * `resultTargetMenuFeatureGate`.
    *
+   * @param {UrlbarResult} result
    * @returns {UrlbarResultCommand[]}
    */
-  get #openInCommands() {
+  #getOpenInCommands(result) {
+    let isSearch = result.type == UrlbarShared.RESULT_TYPE.SEARCH;
     /** @type {UrlbarResultCommand[]} */
     let commands = [
       {
         openIn: "tab",
-        l10n: { id: "urlbar-view-context-menu-open-in-tab2" },
+        l10n: {
+          id: isSearch
+            ? "urlbar-view-context-menu-search-in-tab"
+            : "urlbar-view-context-menu-open-in-tab2",
+        },
       },
     ];
     if (
@@ -4295,17 +4301,29 @@ export class UrlbarView {
       commands.push({
         openIn: "container-tab",
         submenu: true,
-        l10n: { id: "urlbar-view-context-menu-open-in-container-tab2" },
+        l10n: {
+          id: isSearch
+            ? "urlbar-view-context-menu-search-in-container-tab"
+            : "urlbar-view-context-menu-open-in-container-tab2",
+        },
       });
     }
     commands.push(
       {
         openIn: "window",
-        l10n: { id: "urlbar-view-context-menu-open-in-window2" },
+        l10n: {
+          id: isSearch
+            ? "urlbar-view-context-menu-search-in-window"
+            : "urlbar-view-context-menu-open-in-window2",
+        },
       },
       {
         openIn: "private-window",
-        l10n: { id: "urlbar-view-context-menu-open-in-private-window2" },
+        l10n: {
+          id: isSearch
+            ? "urlbar-view-context-menu-search-in-private-window"
+            : "urlbar-view-context-menu-open-in-private-window2",
+        },
       }
     );
     return commands;
@@ -4348,7 +4366,7 @@ export class UrlbarView {
    */
   #canOpenInNewTarget(result) {
     return (
-      UrlbarPrefs.get("contextMenu.featureGate") &&
+      UrlbarPrefs.get("resultTargetMenuFeatureGate") &&
       this.input.handlesOpenInCommands &&
       result.type != UrlbarShared.RESULT_TYPE.TAB_SWITCH &&
       !!UrlbarShared.getLoadRequestFromResult(result)
@@ -4358,6 +4376,9 @@ export class UrlbarView {
   /**
    * @param {UrlbarResult} result
    *   The result to get menu commands for.
+   * @param {object} [options]
+   * @param {boolean} [options.showSkipMenuWithTabItem]
+   *   If true, the "Skip this menu when using the tab key" checkbox is shown.
    * @returns {?UrlbarResultCommand[]}
    *   Everything the result's menu shows, null if it has nothing to show. The
    *   three-dot button and a right-click both open this menu, so it combines
@@ -4365,16 +4386,16 @@ export class UrlbarView {
    *   window, and closes with the checkbox that skips the menu button when
    *   tabbing through the results.
    */
-  #getMenuCommands(result) {
+  #getMenuCommands(result, { showSkipMenuWithTabItem = false } = {}) {
     let commands = this.#getResultMenuCommands(result);
     if (this.#canOpenInNewTarget(result)) {
-      let openInCommands = this.#openInCommands;
+      let openInCommands = this.#getOpenInCommands(result);
       commands = commands
         ? [...openInCommands, { name: "separator" }, ...commands]
         : openInCommands;
     }
-    if (!commands) {
-      return null;
+    if (!commands || !showSkipMenuWithTabItem) {
+      return commands;
     }
     return [
       ...commands,
@@ -4485,6 +4506,8 @@ export class UrlbarView {
       if (data.type == "checkbox") {
         menuitem.type = "checkbox";
         menuitem.checked = data.checked;
+      } else {
+        menuitem.toggleAttribute("no-icon", true);
       }
       panel.appendChild(menuitem);
     }
@@ -4547,6 +4570,7 @@ export class UrlbarView {
   #createContainerMenuItem(l10nId, onPick) {
     let menuitem = document.createElement("panel-item");
     document.l10n.setAttributes(menuitem, l10nId);
+    menuitem.toggleAttribute("no-icon", true);
     menuitem.addEventListener("click", onPick);
     return menuitem;
   }
@@ -4885,7 +4909,12 @@ export class UrlbarView {
           b => b.name == buttonName
         ).menu;
       } else {
-        commands = this.#getMenuCommands(this.#resultMenuResult);
+        commands = this.#getMenuCommands(this.#resultMenuResult, {
+          showSkipMenuWithTabItem:
+            triggeringEvent.type == "ResultMenuTriggered" &&
+            (!UrlbarPrefs.get("resultMenu.keyboardAccessible") ||
+              triggeringEvent.detail.target == this.selectedElement),
+        });
       }
 
       this.#populateResultMenu({ commands });
@@ -4896,11 +4925,18 @@ export class UrlbarView {
 
   on_hidden(event) {
     if (event.target != event.currentTarget) {
+      // Ignore submenus.
       return;
     }
-    event.currentTarget.lastAnchorNode
-      ?.closest(".urlbarView-row")
-      ?.toggleAttribute("menu-trigger", false);
+
+    let row = event.detail.anchorNode?.closest(".urlbarView-row");
+    // If the row isn't still the menu trigger, remove the attribute.
+    if (
+      !this.resultMenu.open ||
+      row != this.resultMenu.lastAnchorNode?.closest(".urlbarView-row")
+    ) {
+      row?.toggleAttribute("menu-trigger", false);
+    }
   }
 
   on_contextmenu(event) {
@@ -4914,7 +4950,7 @@ export class UrlbarView {
 
     event.preventDefault();
 
-    if (!UrlbarPrefs.get("contextMenu.featureGate")) {
+    if (!UrlbarPrefs.get("contextMenuFeatureGate")) {
       return;
     }
 

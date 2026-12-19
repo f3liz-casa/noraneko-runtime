@@ -97,7 +97,16 @@ from mozlog.formatters import TestSummaryFormatter
             id="process_start_dropped",
         ),
         pytest.param(
-            {"action": "tsan_error", "stack": "race"}, False, id="tsan_error_dropped"
+            {
+                "action": "tsan_error",
+                "kind": "data race",
+                "signature": "pk11slot.c:1350:17 in PK11_InitToken",
+                "pid": 1596,
+                "stacks": [{"label": "Write of size 2 by thread T9", "stack": []}],
+                "scope": "browser_syncedtabs_errors_firefoxview.js",
+            },
+            True,
+            id="tsan_error_kept",
         ),
         pytest.param(
             {"action": "assertion_failure", "kind": "MOZ_ASSERT", "stack": []},
@@ -108,6 +117,11 @@ from mozlog.formatters import TestSummaryFormatter
             {"action": "ubsan_error", "kind": "undefined-behavior", "message": "m"},
             True,
             id="ubsan_error_kept",
+        ),
+        pytest.param(
+            {"action": "asan_error", "kind": "SEGV", "message": "m", "quiet": True},
+            True,
+            id="asan_error_kept",
         ),
         pytest.param(
             {"action": "group_start", "name": "manifestA"}, True, id="group_start_kept"
@@ -156,6 +170,29 @@ from mozlog.formatters import TestSummaryFormatter
             },
             False,
             id="test_status_matching_expected_dropped",
+        ),
+        pytest.param(
+            {
+                "action": "test_status",
+                "test": "test_foo",
+                "subtest": "subtest1",
+                "status": "FAIL",
+                "expected": "PASS",
+                "known_intermittent": ["FAIL"],
+            },
+            True,
+            id="test_status_known_intermittent_kept",
+        ),
+        pytest.param(
+            {
+                "action": "test_status",
+                "test": "test_foo",
+                "subtest": "subtest1",
+                "status": "FAIL",
+                "will_retry": True,
+            },
+            False,
+            id="test_status_will_retry_dropped",
         ),
         pytest.param(
             {"action": "crash", "test": "test_foo", "signature": "sig"},
@@ -284,7 +321,6 @@ def test_testsummary_strips_noise_fields():
         "extra",
         "tests",
         "js_source",
-        "minidump_path",
         "crashing_thread_stack",
         "stackwalk_stdout",
         "stackwalk_stderr",
@@ -295,6 +331,7 @@ def test_testsummary_strips_noise_fields():
     assert result["status"] == "FAIL"
     assert result["expected"] == "PASS"
     assert result["stack"] == "stack/trace\nlines"
+    assert result["minidump_path"] == "/tmp/foo.dmp"
 
 
 def test_testsummary_log_error_keeps_only_level_and_message():
@@ -430,6 +467,51 @@ def test_testsummary_crash_keeps_stack():
     assert "pid" not in result
 
 
+def test_testsummary_crash_keeps_the_minidump_path():
+    fmt = TestSummaryFormatter()
+    minidump_path = (
+        "/var/folders/ss/l_yg30rn4777np9phmknlrgw000014/T/xpc-vmxo7brg"
+        "/xpc-other-p9w3v69p/33672F0C-6F69-4499-AAE6-85A13340212B.dmp"
+    )
+    reason = (
+        "MOZ_ASSERT(staticPrefValue == preferenceValue) (Preference"
+        " 'dom.ipc.processLaunch.useMacPlists' got modified since"
+        " StaticPrefs::dom_ipc_processLaunch_useMacPlists_AtStartup was"
+        " initialized. Consider using an `always` mirror kind instead)"
+    )
+    record = {
+        "action": "crash",
+        "time": 1792157632661,
+        "thread": "MainThread",
+        "pid": 13322,
+        "source": "xpcshell",
+        "process": None,
+        "test": "extensions/pref/autoconfig/test/unit/test_autoconfig_profile_prefs.js",
+        "signature": "@ mozilla::StaticPrefs::InitOncePrefs()::$_13::operator()",
+        "minidump_path": minidump_path,
+        "stackwalk_stdout": "Operating system: Mac OS X\n...",
+        "stackwalk_stderr": None,
+        "stackwalk_retcode": 0,
+        "stackwalk_errors": [],
+        "crashing_thread_stack": [{"frame": 0}],
+        "process_type": "main",
+        "reason": reason,
+        "quiet": False,
+    }
+    result = json.loads(fmt(record))
+    assert result == {
+        "action": "crash",
+        "time": 1792157632661,
+        "process": None,
+        "test": "extensions/pref/autoconfig/test/unit/test_autoconfig_profile_prefs.js",
+        "signature": "@ mozilla::StaticPrefs::InitOncePrefs()::$_13::operator()",
+        "minidump_path": minidump_path,
+        "process_type": "main",
+        "reason": reason,
+        "quiet": False,
+    }
+
+
 def test_testsummary_ubsan_error_keeps_stack():
     fmt = TestSummaryFormatter()
     stack = [{"function": "incr_ptr_aligned", "file": "ggml-c.c", "line": 7106}]
@@ -450,6 +532,87 @@ def test_testsummary_ubsan_error_keeps_stack():
     assert result["column"] == 33
     assert "thread" not in result
     assert "pid" not in result
+
+
+def test_testsummary_tsan_error_keeps_pid_and_stacks():
+    fmt = TestSummaryFormatter()
+    stacks = [
+        {
+            "label": "Write of size 2 at 0x725c002ac828 by thread T9",
+            "stack": [
+                {
+                    "function": "PK11_InitToken",
+                    "module": "libnss3.so",
+                    "module_offset": "0xd9c2f",
+                    "file": "/builds/worker/checkouts/gecko/security/nss/lib/pk11wrap/pk11slot.c",
+                    "line": 1350,
+                    "column": 17,
+                }
+            ],
+        }
+    ]
+    scope = "browser/components/firefoxview/tests/browser/browser_syncedtabs_errors_firefoxview.js"
+    record = {
+        "action": "tsan_error",
+        "time": 1793990929939,
+        "thread": "MainThread",
+        # The racing process, not the harness that logged the record.
+        "pid": 1596,
+        "source": "mochitest",
+        "kind": "data race",
+        "signature": "pk11slot.c:1350:17 in PK11_InitToken",
+        "description": None,
+        "stacks": stacks,
+        "scope": scope,
+    }
+    result = json.loads(fmt(record))
+    assert result == {
+        "action": "tsan_error",
+        "time": 1793990929939,
+        "pid": 1596,
+        "kind": "data race",
+        "signature": "pk11slot.c:1350:17 in PK11_InitToken",
+        "description": None,
+        "stacks": stacks,
+        "scope": scope,
+    }
+
+
+def test_testsummary_asan_error_keeps_stacks_and_pid():
+    fmt = TestSummaryFormatter()
+    stack = [{"function": "GetInnerWindow", "file": "Document.h", "line": 1942}]
+    stacks = [{"label": "freed by thread T0 here", "stack": stack}]
+    record = {
+        "action": "asan_error",
+        "time": 1792157632661,
+        "thread": "MainThread",
+        "pid": 28130,
+        "source": "web-platform-tests",
+        "kind": "SEGV",
+        "message": "SEGV on unknown address 0x00000000030b (pc 0x7b03e9dd40af T0)",
+        "file": "Document.h",
+        "lineno": 1942,
+        "column": 12,
+        "function": "GetInnerWindow",
+        "stack": stack,
+        "stacks": stacks,
+        "scope": "/css/selectors",
+    }
+    result = json.loads(fmt(record))
+    assert result == {
+        "action": "asan_error",
+        "time": 1792157632661,
+        "pid": 28130,
+        "kind": "SEGV",
+        "message": "SEGV on unknown address 0x00000000030b (pc 0x7b03e9dd40af T0)",
+        "file": "Document.h",
+        "lineno": 1942,
+        "column": 12,
+        "function": "GetInnerWindow",
+        "stack": stack,
+        "stacks": stacks,
+        "scope": "/css/selectors",
+    }
 
 
 def test_testsummary_log_error_keeps_stack():

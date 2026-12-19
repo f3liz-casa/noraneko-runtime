@@ -8,8 +8,8 @@ origin:
   name: WebGPU CTS
   description: WebGPU Compliance Test Suite
   url: https://gpuweb.github.io/cts/
-  release: a5e5d7440fa036b74ea13c3c5cb6b618a3c884e9 (2026-09-25T20:24:46Z).
-  revision: a5e5d7440fa036b74ea13c3c5cb6b618a3c884e9
+  release: 3cc5b73f1c3f1c568bcebd3cbf069cc1aa90a931 (2026-11-10T18:16:14Z).
+  revision: 3cc5b73f1c3f1c568bcebd3cbf069cc1aa90a931
   license: ['BSD-3-Clause']
 
 updatebot:

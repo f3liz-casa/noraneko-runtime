@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import eslintPluginImport from "eslint-plugin-import";
+import { importX } from "eslint-plugin-import-x";
 import mozilla from "eslint-plugin-mozilla";
 import sdl from "eslint-plugin-sdl";
 
@@ -27,9 +27,9 @@ export default [
       "devtools/shared/compatibility/**",
       "browser/components/storybook/**",
     ],
-    plugins: { import: eslintPluginImport },
+    plugins: { "import-x": importX },
     rules: {
-      "import/no-unresolved": "off",
+      "import-x/no-unresolved": "off",
     },
   },
   {
@@ -47,6 +47,81 @@ export default [
     files: ["gfx/layers/apz/test/mochitest/**"],
     rules: {
       "no-undef": "off",
+    },
+  },
+  {
+    // TODO: Bug 2088024 - Fix the newtab regressions caused when the jsx-a11y rules
+    // were accidentally disabled for a while.
+    name: "rollout-jsx-a11y-fixes-newtab",
+    files: [
+      "browser/extensions/newtab/content-src/components/ActivationWindowMessage/ActivationWindowMessage.jsx",
+      "browser/extensions/newtab/content-src/components/ConfirmDialog/ConfirmDialog.jsx",
+      "browser/extensions/newtab/content-src/components/CustomizeMenu/CustomizeMenu.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamAdmin/DiscoveryStreamAdmin.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/CardCarousel/CardCarousel.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/CardGrid/CardGrid.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/CardSections/CardSections.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/FeatureHighlight/WidgetsFeatureHighlight.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/FeatureHighlight/WidgetsRowFeatureHighlight.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/ReportContent/ReportContent.jsx",
+      "browser/extensions/newtab/content-src/components/DiscoveryStreamComponents/TopicNavigation/TopicNavigation.jsx",
+      "browser/extensions/newtab/content-src/components/ModalOverlay/ModalOverlay.jsx",
+      "browser/extensions/newtab/content-src/components/Nova/CustomizeMenu/WidgetsManagementPanel/WidgetsManagementPanel.jsx",
+      "browser/extensions/newtab/content-src/components/Nova/InterestPicker/InterestPicker.jsx",
+      "browser/extensions/newtab/content-src/components/Spaces/Spaces.jsx",
+      "browser/extensions/newtab/content-src/components/Weather/LocationSearch.jsx",
+      "browser/extensions/newtab/content-src/components/Weather/Weather.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Clocks/AddClockForm.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Clocks/ClocksRow.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Clocks/EditClocksPanel.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Crossword/Crossword.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/FocusTimer/FocusTimer.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Horoscopes/Horoscopes.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Lists/Lists.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/PictureOfTheDay/PictureOfTheDay.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/RecentSearches/RecentSearches.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Solitaire/Solitaire.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Stocks/StockSearch.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Stocks/Stocks.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Travel/Travel.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Weather/Weather.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/WeatherForecast/WeatherForecast.jsx",
+      "browser/extensions/newtab/content-src/components/Widgets/Widgets.jsx",
+    ],
+    rules: {
+      "jsx-a11y-x/alt-text": "warn",
+      "jsx-a11y-x/anchor-has-content": "warn",
+      "jsx-a11y-x/anchor-is-valid": "warn",
+      "jsx-a11y-x/aria-role": "warn",
+      "jsx-a11y-x/click-events-have-key-events": "warn",
+      "jsx-a11y-x/heading-has-content": "warn",
+      "jsx-a11y-x/iframe-has-title": "warn",
+      "jsx-a11y-x/interactive-supports-focus": "warn",
+      "jsx-a11y-x/mouse-events-have-key-events": "warn",
+      "jsx-a11y-x/no-noninteractive-element-interactions": "warn",
+      "jsx-a11y-x/no-noninteractive-tabindex": "warn",
+      "jsx-a11y-x/no-static-element-interactions": "warn",
+    },
+  },
+  {
+    // TODO: Bug 2088027 - Fix the asrouter regressions caused when the jsx-a11y rules
+    // were accidentally disabled for a while.
+    name: "rollout-jsx-a11y-fixes-asrouter",
+    files: [
+      "browser/components/asrouter/content-src/components/CTAParagraph.jsx",
+      "browser/components/asrouter/content-src/components/ContentToggle.jsx",
+      "browser/components/asrouter/content-src/components/MSLocalized.jsx",
+      "browser/components/asrouter/content-src/components/MultiSelect.jsx",
+      "browser/components/asrouter/content-src/components/MultiStageProtonScreen.jsx",
+      "browser/components/asrouter/content-src/components/Zap.jsx",
+    ],
+    rules: {
+      "jsx-a11y-x/alt-text": "warn",
+      "jsx-a11y-x/anchor-has-content": "warn",
+      "jsx-a11y-x/anchor-is-valid": "warn",
+      "jsx-a11y-x/heading-has-content": "warn",
+      "jsx-a11y-x/label-has-associated-control": "warn",
+      "jsx-a11y-x/no-static-element-interactions": "warn",
     },
   },
   {
@@ -367,7 +442,6 @@ export default [
       "browser/extensions/pictureinpicture/**",
       "browser/extensions/search-detection/extension/background.js",
       "browser/extensions/webcompat/**",
-      "browser/fxr/content/permissions.js",
       "browser/modules/**",
       "browser/themes/BuiltInThemes.sys.mjs",
       "browser/tools/mozscreenshots/mozscreenshots/extension/TestRunner.sys.mjs",
@@ -1782,7 +1856,6 @@ export default [
       "toolkit/components/formautofill/FormAutofillPreferences.sys.mjs",
       "toolkit/components/formautofill/default/FormAutofillPrompter.sys.mjs",
       "toolkit/components/messaging-system/lib/SpecialMessageActions.sys.mjs",
-      "toolkit/components/normandy/actions/ShowHeartbeatAction.sys.mjs",
       "toolkit/components/passwordmgr/LoginAutoComplete.sys.mjs",
       "toolkit/components/passwordmgr/LoginHelper.sys.mjs",
       "toolkit/components/passwordmgr/LoginManagerParent.sys.mjs",

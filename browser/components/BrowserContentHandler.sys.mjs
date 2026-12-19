@@ -32,7 +32,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /**
  * Whether `openBrowserWindow` should open the window as Smart Window: the
  * feature is on and set as default, it's not an explicitly private window, and
- * the user previously signed in (approximated synchronously via the ToS consent
+ * the user previously signed in (approximated synchronously via the ToU consent
  * timestamp; the async FxA check happens later in `onFirstWindowReady`, which
  * prompts sign-in if they've since signed out). It deliberately avoids
  * `SessionStartup.willRestore()`/`sessionType`: called this early, before the
@@ -48,7 +48,7 @@ function canOpenAsSmartWindow(forcePrivate = false) {
   return (
     !forcePrivate &&
     lazy.AIWindow.shouldOpenAsSmartWindow() &&
-    lazy.AuthProvider.hasToSConsent
+    lazy.AuthProvider.hasToUConsent
   );
 }
 
@@ -499,6 +499,16 @@ nsBrowserContentHandler.prototype = {
       gKiosk = true;
       Glean.browserStartup.kioskMode.set(true);
     }
+    if (cmdLine.handleFlag("start-maximized", false)) {
+      // Persisting this before the first window opens is what makes the window
+      // come up maximized rather than being resized after it is shown.
+      Services.xulStore.setValue(
+        AppConstants.BROWSER_CHROME_URL,
+        "main-window",
+        "sizemode",
+        "maximized"
+      );
+    }
     if (cmdLine.handleFlag("disable-pinch", false)) {
       let defaults = Services.prefs.getDefaultBranch(null);
       defaults.setBoolPref("apz.allow_zooming", false);
@@ -760,6 +770,8 @@ nsBrowserContentHandler.prototype = {
     info += "  --kiosk            Start the browser in kiosk mode.\n";
     info +=
       "  --kiosk-monitor <num> Place kiosk browser window on given monitor.\n";
+    info +=
+      "  --start-maximized  Start the browser with the window maximized.\n";
     info +=
       "  --disable-pinch    Disable touch-screen and touch-pad pinch gestures.\n";
     return info;
@@ -1405,32 +1417,44 @@ function maybeRecordToHandleTelemetry(uri, isLaunch) {
 }
 
 /**
- * Records a count for Bing navigations that match the Windows Search pattern,
- * using the Bing base domain and `/search` path as heuristic signals. It also
- * records telemetry for example.com to allow the testing of the filepath.
+ * Records a click on a web notification that no running nsIAlertCallbacks was
+ * tracking, either because Firefox wasn't running or because the notification
+ * is from an earlier session.
  *
- * @param {nsIURI} uri
- *        The URI being loaded.
- * @param {bool} isLaunch
- *        Indicates whether the browser is starting (true) or already running.
+ * @param {nsIPrincipal} principal
+ * @param {string} action The action from the notification launch arguments.
+ * @param {string} appState The app_state_before_click value to record.
  */
-function maybeRecordSearchActivationTelemetry(uri, isLaunch) {
-  if (AppConstants.platform != "win") {
-    return;
+function recordUntrackedNotificationClick(principal, action, appState) {
+  let actionType;
+  switch (action) {
+    case "":
+      actionType = "body";
+      break;
+    case "settings":
+      actionType = "settings";
+      break;
+    case "snooze":
+      actionType = "disable";
+      break;
+    default:
+      actionType = "action-button";
   }
 
+  let siteCategory;
   try {
-    if (
-      Services.eTLD.getBaseDomain(uri) == "bing.com" &&
-      uri.filePath == "/search"
-    ) {
-      Glean.browserEngagement.windowsStartSearchActivationCount[
-        isLaunch ? "startup" : "new_tab"
-      ].add(1);
-    }
+    siteCategory = Cc["@mozilla.org/site-category;1"]
+      .getService(Ci.nsISiteCategory)
+      .getCategory(principal);
   } catch (_) {
-    // Ignore URIs for which no registrable domain can be determined.
+    // The site category is optional.
   }
+
+  Glean.webNotification.clicked.record({
+    action: actionType,
+    app_state_before_click: appState,
+    site_category: siteCategory,
+  });
 }
 
 export function nsDefaultCommandLineHandler() {}
@@ -1519,6 +1543,16 @@ nsDefaultCommandLineHandler.prototype = {
     notificationData,
     alertService
   ) {
+    // Determined before any window is opened for this launch.
+    let appStateBeforeClick;
+    if (cmdLine.state == Ci.nsICommandLine.STATE_INITIAL_LAUNCH) {
+      appStateBeforeClick = "closed";
+    } else if (!Services.wm.getMostRecentBrowserWindow()) {
+      appStateBeforeClick = "background_no_window";
+    } else {
+      appStateBeforeClick = "unknown";
+    }
+
     let { tagWasHandled } = await alertService.handleWindowsTag(notificationId);
 
     try {
@@ -1578,6 +1612,12 @@ nsDefaultCommandLineHandler.prototype = {
     if (!tagWasHandled && origin && !opaqueRelaunchData) {
       let originPrincipal =
         Services.scriptSecurityManager.createContentPrincipalFromOrigin(origin);
+
+      recordUntrackedNotificationClick(
+        originPrincipal,
+        action ?? "",
+        appStateBeforeClick
+      );
 
       const handler = Cc["@mozilla.org/notification-handler;1"].getService(
         Ci.nsINotificationHandler
@@ -1718,7 +1758,6 @@ nsDefaultCommandLineHandler.prototype = {
             let isLaunch =
               cmdLine.state == Ci.nsICommandLine.STATE_INITIAL_LAUNCH;
 
-            maybeRecordSearchActivationTelemetry(uri, isLaunch);
             maybeRecordToHandleTelemetry(uri, isLaunch);
           }
         }

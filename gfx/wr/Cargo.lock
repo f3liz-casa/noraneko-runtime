@@ -2254,9 +2254,9 @@ dependencies = [
 
 [[package]]
 name = "glean"
-version = "70.3.0"
+version = "71.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11297daad5e1ac6aa71c2422238c3f0cb477d5e4fded7f399dc5a0d9b620046f"
+checksum = "48c4b1cab330eebec2dcd6f2d6cb0ba8d89dbda1db43aa28c65d7b003062dbef"
 dependencies = [
  "crossbeam-channel",
  "glean-core",
@@ -2269,9 +2269,9 @@ dependencies = [
 
 [[package]]
 name = "glean-core"
-version = "70.3.0"
+version = "71.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e76828a4ec9b014352ce29aa70ab6699a44abcaf80b63db73123b9c7210c8bd"
+checksum = "e85b5328a454940adb48f72876c421863633c3f9ff8110afebdd1375539b33cd"
 dependencies = [
  "android_logger 0.12.0",
  "bincode",
@@ -2280,11 +2280,9 @@ dependencies = [
  "flate2",
  "log",
  "malloc_size_of_derive",
- "mozbuild",
  "once_cell",
  "oslog",
  "rkv",
- "rmp-serde",
  "serde",
  "serde_json",
  "thiserror 2.0.20",
@@ -3461,12 +3459,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mozbuild"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a051f109c6fe91717f24441d810cf2a90a344628d686a093eeb12546ab6910cf"
-
-[[package]]
 name = "naga"
 version = "27.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4640,25 +4632,6 @@ dependencies = [
  "url",
  "uuid",
  "wr_malloc_size_of",
-]
-
-[[package]]
-name = "rmp"
-version = "0.8.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ba8be72d372b2c9b35542551678538b562e7cf86c3315773cae48dfbfe7790c"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
-name = "rmp-serde"
-version = "1.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72f81bee8c8ef9b577d1681a70ebbc962c232461e397b22c208c43c04b67a155"
-dependencies = [
- "rmp",
- "serde",
 ]
 
 [[package]]
@@ -6272,10 +6245,10 @@ dependencies = [
  "bincode",
  "bitflags 2.11.0",
  "byteorder",
- "crossbeam-channel",
  "euclid",
  "malloc_size_of_derive",
  "peek-poke",
+ "rustc-hash 2.1.1",
  "serde",
  "serde_bytes",
  "serde_derive",

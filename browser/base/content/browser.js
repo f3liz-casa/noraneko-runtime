@@ -129,6 +129,16 @@ ChromeUtils.defineESModuleGetters(this, {
   ZoomUI: "resource:///modules/ZoomUI.sys.mjs",
 });
 
+ChromeUtils.defineESModuleGetters(
+  this,
+  {
+    StatusPanel: "chrome://browser/content/tabbrowser/status-panel.mjs",
+    TabBarVisibility:
+      "chrome://browser/content/tabbrowser/tab-bar-visibility.mjs",
+  },
+  { global: "current" }
+);
+
 ChromeUtils.defineLazyGetter(this, "fxAccounts", () => {
   return ChromeUtils.importESModule(
     "resource://gre/modules/FxAccounts.sys.mjs"
@@ -1241,21 +1251,12 @@ var gKeywordURIFixup = {
         }
 
         let displayHostName = "http://" + hostName + "/";
-        let message = gNavigatorBundle.getFormattedString(
-          "keywordURIFixup.message",
-          [displayHostName]
-        );
-        let yesMessage = gNavigatorBundle.getFormattedString(
-          "keywordURIFixup.goTo",
-          [displayHostName]
-        );
+        let l10nArgs = { hostName: displayHostName };
 
         let buttons = [
           {
-            label: yesMessage,
-            accessKey: gNavigatorBundle.getString(
-              "keywordURIFixup.goTo.accesskey"
-            ),
+            "l10n-id": "keyword-uri-fixup-go-to-button",
+            "l10n-args": l10nArgs,
             callback() {
               // Do not set this preference while in private browsing.
               if (!PrivateBrowsingUtils.isWindowPrivate(window)) {
@@ -1277,7 +1278,10 @@ var gKeywordURIFixup = {
         let notification = await notificationBox.appendNotification(
           "keyword-uri-fixup",
           {
-            label: message,
+            label: {
+              "l10n-id": "keyword-uri-fixup-message",
+              "l10n-args": l10nArgs,
+            },
             priority: notificationBox.PRIORITY_INFO_HIGH,
           },
           buttons
@@ -2465,7 +2469,11 @@ var XULBrowserWindow = {
       }
     }
 
-    if (TranslationsParent.isFullPageTranslationsRestrictedForPage(gBrowser)) {
+    if (
+      TranslationsParent.isFullPageTranslationsRestrictedForPage(
+        gBrowser.selectedBrowser
+      )
+    ) {
       this._menuItemForTranslations.setAttribute("disabled", "true");
     } else {
       this._menuItemForTranslations.removeAttribute("disabled");
@@ -4109,7 +4117,7 @@ function warnAboutClosingWindow() {
 var MailIntegration = {
   sendLinkForBrowser(aBrowser) {
     this.sendMessage(
-      gURLBar.makeURIReadable(aBrowser.currentURI).displaySpec,
+      BrowserUtils.getExposableURI(aBrowser.currentURI).displaySpec,
       aBrowser.contentTitle
     );
   },
@@ -4523,6 +4531,8 @@ class TabDialogBox {
    * (among other protection mechanisms, that are not handled here, see the bug for reference).
    * @param {nsIWebProgress} [aOptions.webProgress] - If passed, use to detect when a site is being
    * navigated to in order to close the dialog. By default, this.browser.webProgress is used.
+   * @param {Event} [aOptions.triggeringEvent] - The event that made the user
+   * open the dialog, see SubDialog.open().
    * @returns {object} [result] Returns an object { closedPromise, dialog }.
    * @returns {Promise} [result.closedPromise] Resolves once the dialog has been closed.
    * @returns {SubDialog} [result.dialog] A reference to the opened SubDialog.
@@ -4538,6 +4548,7 @@ class TabDialogBox {
       allowFocusCheckbox = false,
       hideContent = false,
       webProgress = undefined,
+      triggeringEvent,
     } = {},
     ...aParams
   ) {
@@ -4581,6 +4592,7 @@ class TabDialogBox {
         closingCallback,
         closedCallback: resolveClosed,
         hideContent,
+        triggeringEvent,
       },
       ...aParams
     );
@@ -4781,7 +4793,13 @@ var gDialogBox = {
     this._nextOpenJumpsQueue = true;
   },
 
-  async open(uri, args) {
+  /**
+   * @param {string} uri - URI of the dialog document.
+   * @param {object} args - Arguments for the dialog.
+   * @param {Event} [triggeringEvent] - The event that made the user open the
+   * dialog, see SubDialog.open().
+   */
+  async open(uri, args, triggeringEvent) {
     // If we need to queue, some callers indicate they should go first.
     const queueMethod = this._nextOpenJumpsQueue ? "unshift" : "push";
     this._nextOpenJumpsQueue = false;
@@ -4790,7 +4808,13 @@ var gDialogBox = {
     // queue the next one to be opened later.
     if (this.isOpen) {
       return new Promise((resolve, reject) => {
-        this._queued[queueMethod]({ resolve, reject, uri, args });
+        this._queued[queueMethod]({
+          resolve,
+          reject,
+          uri,
+          args,
+          triggeringEvent,
+        });
       });
     }
 
@@ -4819,7 +4843,7 @@ var gDialogBox = {
     }
 
     try {
-      await this._open(uri, args);
+      await this._open(uri, args, triggeringEvent);
     } catch (ex) {
       console.error(ex);
     } finally {
@@ -4850,8 +4874,9 @@ var gDialogBox = {
 
   _openNextDialog() {
     if (!this.isOpen) {
-      let { resolve, reject, uri, args } = this._queued.shift();
-      this.open(uri, args).then(resolve, reject);
+      let { resolve, reject, uri, args, triggeringEvent } =
+        this._queued.shift();
+      this.open(uri, args, triggeringEvent).then(resolve, reject);
     }
   },
 
@@ -4867,7 +4892,7 @@ var gDialogBox = {
     }
   },
 
-  _open(uri, args) {
+  _open(uri, args, triggeringEvent) {
     // Get this offset before we touch style below, as touching style seems
     // to reset the cached layout bounds.
     let offset = window.windowUtils.getBoundsWithoutFlushing(
@@ -4914,6 +4939,7 @@ var gDialogBox = {
         closedCallback: () => {
           this._closedCallback();
         },
+        triggeringEvent,
       },
       args
     );
@@ -4978,6 +5004,8 @@ if (window.location.href != AppConstants.BROWSER_CHROME_URL) {
 
 var ConfirmationHint = {
   _timerID: null,
+  _duration: 0,
+  _pendingShow: null,
 
   /**
    * Shows a transient, non-interactive confirmation hint anchored to an
@@ -5000,7 +5028,19 @@ var ConfirmationHint = {
    *         - l10nArgs (object): l10n arguments for the messageId.
    *         - hideCheckmark: Whether to hide the animated checkmark
    */
-  show(
+  show(anchor, messageId, options = {}) {
+    if (this._panel.state == "hiding") {
+      // openPopup does nothing while the panel is hiding.
+      this._pendingShow = [anchor, messageId, options];
+      return;
+    }
+    this._show(anchor, messageId, options);
+  },
+
+  /**
+   * Does the work of show(). Called internally to handle queued hints not counting twice.
+   */
+  _show(
     anchor,
     messageId,
     {
@@ -5046,38 +5086,48 @@ var ConfirmationHint = {
     // The timeout value used here allows the panel to stay open for
     // 3s after the text transition (duration=120ms) has finished.
     // If there is a description, we show for 6s after the text transition.
-    const DURATION = showDescription ? 6000 : 3000;
-    let startAutoHideTimer = () => {
-      this._animationBox.setAttribute("animate", "true");
-      this._timerID = setTimeout(() => {
-        this._panel.hidePopup(true);
-      }, DURATION + 120);
-    };
+    this._duration = showDescription ? 6000 : 3000;
 
     if (this._panel.state == "open") {
       // A hint is already showing: openPopup below would be a no-op and no
       // popupshown event would fire to restart the timer _reset just cleared.
-      startAutoHideTimer();
+      this._startAutoHideTimer();
       return;
     }
-
-    this._panel.addEventListener("popupshown", startAutoHideTimer, {
-      once: true,
-    });
-
-    this._panel.addEventListener(
-      "popuphidden",
-      () => {
-        // reset the timerId in case our timeout wasn't the cause of the popup being hidden
-        this._reset();
-      },
-      { once: true }
-    );
 
     this._panel.openPopup(anchor, {
       position: position ?? "bottomleft topleft",
       triggerEvent: event,
     });
+  },
+
+  handleEvent(event) {
+    switch (event.type) {
+      case "popupshown":
+        this._startAutoHideTimer();
+        break;
+      case "popuphidden": {
+        // reset the timerId in case our timeout wasn't the cause of the popup being hidden
+        this._reset();
+        let pending = this._pendingShow;
+        this._pendingShow = null;
+        if (pending) {
+          this._show(...pending);
+        }
+        break;
+      }
+    }
+  },
+
+  /**
+   * Shows the hint's message and hides the hint after `_duration` ms, plus
+   * the length of the message's text transition.
+   */
+  _startAutoHideTimer() {
+    this._animationBox.setAttribute("animate", "true");
+    this._timerID = setTimeout(() => {
+      this._panel.hidePopup(true);
+    }, this._duration + 120);
   },
 
   _reset() {
@@ -5126,6 +5176,8 @@ var ConfirmationHint = {
       let wrapper = document.getElementById("confirmation-hint-wrapper");
       wrapper.replaceWith(wrapper.content);
       this.__panel = document.getElementById("confirmation-hint");
+      this.__panel.addEventListener("popupshown", this);
+      this.__panel.addEventListener("popuphidden", this);
     }
   },
 };

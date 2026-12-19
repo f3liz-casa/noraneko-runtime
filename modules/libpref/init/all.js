@@ -250,17 +250,16 @@ pref("media.videocontrols.keyboard-tab-to-all-controls", true);
   pref("media.peerconnection.sdp.quirk.duplicate_fingerprint.allowlist", "");
   pref("media.navigator.video.offer_rtcp_rsize", true);
 
+  pref("media.peerconnection.sdp.parser", "webrtc-sdp");
+  pref("media.peerconnection.sdp.strict_success", false);
   #ifdef NIGHTLY_BUILD
-    pref("media.peerconnection.sdp.parser", "sipcc");
-    pref("media.peerconnection.sdp.alternate_parse_mode", "parallel");
-    pref("media.peerconnection.sdp.strict_success", false);
-  #else
-    pref("media.peerconnection.sdp.parser", "sipcc");
+    // Use only the webrtc-sdp parser on nightly builds
     pref("media.peerconnection.sdp.alternate_parse_mode", "never");
-    pref("media.peerconnection.sdp.strict_success", false);
+  #else
+    // Allow fallback to the sipcc parser on non-nightly builds
+    pref("media.peerconnection.sdp.alternate_parse_mode", "failover");
   #endif
 
-  pref("media.peerconnection.sctp.use_dcsctp", true);
   pref("media.peerconnection.sdp.disable_stereo_fmtp", false);
   pref("media.webrtc.debug.log_file", "");
 
@@ -287,12 +286,8 @@ pref("media.videocontrols.keyboard-tab-to-all-controls", true);
   pref("media.navigator.permission.disabled", false);
   pref("media.navigator.streams.fake", false);
   pref("media.peerconnection.default_iceservers", "[]");
-  #ifdef NIGHTLY_BUILD
-    pref("media.peerconnection.allow_old_setParameters", false);
-    pref("media.peerconnection.allow_old_setParameters.allowlist", "*.google.com");
-  #else
-    pref("media.peerconnection.allow_old_setParameters", true);
-  #endif
+  pref("media.peerconnection.allow_old_setParameters", false);
+  pref("media.peerconnection.allow_old_setParameters.allowlist", "*.google.com");
   pref("media.peerconnection.ice.loopback", false); // Set only for testing in offline environments.
   pref("media.peerconnection.ice.tcp", true);
   pref("media.peerconnection.ice.tcp_so_sock_count", 0); // Disable SO gathering
@@ -521,9 +516,6 @@ pref("toolkit.tabbox.switchByScrolling", false);
 pref("toolkit.telemetry.server", "https://incoming.telemetry.mozilla.org");
 // Telemetry server owner. Please change if you set toolkit.telemetry.server to a different server
 pref("toolkit.telemetry.server_owner", "Mozilla");
-// Determines whether full SQL strings are returned when they might contain sensitive info
-// i.e. dynamically constructed SQL strings or SQL executed by addons against addon DBs
-pref("toolkit.telemetry.debugSlowSql", false);
 // Whether to use the unified telemetry behavior, requires a restart.
 pref("toolkit.telemetry.unified", true);
 
@@ -3076,6 +3068,11 @@ pref("network.tcp.keepalive.idle_time", 600); // seconds; 10 mins
   pref("geo.provider.network.timeout", 60000);
 #endif
 
+// Maximum age, in days, of a response the NetworkGeolocationProvider request
+// cache (which is persisted across browser sessions) may reuse. Clamped to
+// the range 1 to 30.
+pref("geo.provider.network.requestCache.maxAgeDays", 30);
+
 #ifdef XP_MACOSX
   pref("geo.provider.use_corelocation", true);
 #endif
@@ -3629,6 +3626,7 @@ pref("browser.ai.control.linkPreviewKeyPoints", "default");
 pref("browser.ai.control.sidebarChatbot", "default");
 pref("browser.ai.control.smartWindow", "default");
 pref("browser.ai.control.speechRecognition", "default");
+pref("browser.ai.control.generatedWidgets", "default");
 
 // Enable the experimental machine learning inference engine.
 pref("browser.ml.enable", true);
@@ -3660,6 +3658,14 @@ pref("browser.pageextractor.youtube.enabled", true);
 // How long, in milliseconds, to wait for the YouTube transcript panel to render
 // after it is opened before giving up and returning metadata alone.
 pref("browser.pageextractor.youtube.timeoutMs", 3000);
+
+// Read Google Docs documents through their plain HTML view during page
+// extraction.
+pref("browser.pageextractor.googledocs.enabled", true);
+
+// How long, in milliseconds, to wait for a Google Docs plain HTML view before
+// keeping the generic page extraction.
+pref("browser.pageextractor.googledocs.timeoutMs", 5000);
 
 // When a user cancels this number of authentication dialogs coming from
 // a single web page in a row, all following authentication dialogs will
@@ -3813,13 +3819,6 @@ pref("services.common.log.logger.tokenserverclient", "Debug");
 
   pref("services.sync.telemetry.submissionInterval", 43200); // 12 hours in seconds
   pref("services.sync.telemetry.maxPayloadCount", 500);
-
-  #ifdef EARLY_BETA_OR_EARLIER
-    // Enable the (fairly costly) client/server validation through early Beta, but
-    // not release candidates or Release.
-    pref("services.sync.engine.bookmarks.validation.enabled", true);
-    pref("services.sync.engine.passwords.validation.enabled", true);
-  #endif
 
   // We consider validation this frequently. After considering validation, even
   // if we don't end up validating, we won't try again unless this much time has passed.
@@ -4113,14 +4112,21 @@ pref("extensions.formautofill.addresses.storage.rust.enabled", false);
 // reading from where its addresses are.
 pref("extensions.formautofill.addresses.storage.rust.active", false);
 // Run the migration purely to measure it, while the pref above is still off.
-// The copy is reported through migrate_to_rust and then wiped, once per profile
-// per generation: it is what says whether the real move is safe to make.
+// The copy is reported through migrate_to_rust and then wiped. A failed run is
+// retried on later launches until it succeeds or spends its budget; each
+// generation is measured once per profile. It is what says whether the real
+// move is safe to make.
 pref("extensions.formautofill.addresses.storage.rust.runMigrationTest", false);
 // Which generation of the dry run above this profile has done, so a build that
 // fixes a migration bug can bump it and measure the same profiles again.
 pref("extensions.formautofill.addresses.storage.rust.migrationTestVersion", 0);
+// How many launches have already tried and failed the dry run of the current
+// generation. Managed by Firefox, which records the generation as done after a
+// budget.
+pref("extensions.formautofill.addresses.storage.rust.migrationTestAttempts", 0);
 // How many launches have already tried and failed to migrate. Managed by
-// Firefox, which gives up after a budget.
+// Firefox, which gives up after a budget: the enabled pref above is then
+// treated as false while this stays at the budget.
 pref("extensions.formautofill.addresses.storage.rust.migrationAttempts", 0);
 
 // Move desktop credit cards to the Application Services autofill store. Read at
@@ -4132,9 +4138,10 @@ pref("extensions.formautofill.creditCards.storage.rust.enabled", false);
 // reading from where its cards are.
 pref("extensions.formautofill.creditCards.storage.rust.active", false);
 // Run the migration purely to measure it, while the pref above is still off.
-// The copy is reported through migrate_to_rust and then wiped. Nightly only,
-// and once per profile per generation: it is what says whether the real move is
-// safe to make.
+// The copy is reported through migrate_to_rust and then wiped. A failed run is
+// retried on later launches until it succeeds or spends its budget; each
+// generation is measured once per profile. Nightly only: it is what says whether
+// the real move is safe to make.
 #ifdef NIGHTLY_BUILD
   pref("extensions.formautofill.creditCards.storage.rust.runMigrationTest", true);
 #else
@@ -4143,9 +4150,25 @@ pref("extensions.formautofill.creditCards.storage.rust.active", false);
 // Which generation of the dry run above this profile has done, so a build that
 // fixes a migration bug can bump it and measure the same profiles again.
 pref("extensions.formautofill.creditCards.storage.rust.migrationTestVersion", 0);
+// How many launches have already tried and failed the dry run of the current
+// generation. Managed by Firefox, which records the generation as done after a
+// budget.
+pref("extensions.formautofill.creditCards.storage.rust.migrationTestAttempts", 0);
 // How many launches have already tried and failed to migrate. Managed by
-// Firefox, which gives up after a budget.
+// Firefox, which gives up after a budget: the enabled pref above is then
+// treated as false while this stays at the budget.
 pref("extensions.formautofill.creditCards.storage.rust.migrationAttempts", 0);
+// How many of those attempts in a row failed with a card whose number would not
+// decrypt. Managed by Firefox.
+pref("extensions.formautofill.creditCards.storage.rust.migrationUndecryptableAttempts", 0);
+// Whether the migration may leave out cards whose number would not decrypt,
+// rather than failing on them. Set through the Nimbus feature
+// autofill-credit-cards-drop-undecryptable.
+pref("extensions.formautofill.creditCards.storage.rust.dropUndecryptable", false);
+// Once that many attempts have failed, the last of them failing to decrypt a
+// card too, cards whose number would not decrypt are left out of the migration
+// rather than failing it.
+pref("extensions.formautofill.creditCards.storage.rust.dropUndecryptableAfterAttempts", 3);
 pref("extensions.formautofill.creditCards.supported", "on");
 pref("extensions.formautofill.creditCards.enabled", true);
 pref("extensions.formautofill.creditCards.ignoreAutocompleteOff", true);
@@ -4154,6 +4177,9 @@ pref("extensions.formautofill.creditCards.ignoreAutocompleteOff", true);
 // "on"/"off" values as the other supported prefs above. Nothing about the CVV
 // (cc-csc) field is offered while this is "off", including the setting that
 // lets the user turn capture on or off.
+// Given that Android also relies on this flag to determine cvv enablement,
+// do not flip this value for all platforms and instead use platform specific
+// checks to enable and disable this in a controlled per platform capacity.
 pref("extensions.formautofill.creditCards.cvv.supported", "off");
 // The user's own choice, exposed as a setting once the feature is supported.
 // CVVs are only captured and stored when both prefs are true; see

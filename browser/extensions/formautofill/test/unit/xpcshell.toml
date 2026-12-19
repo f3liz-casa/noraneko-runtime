@@ -114,6 +114,7 @@ prefs = [
 ]
 
 ["test_rust_autofill_address_migration.js"]
+requesttimeoutfactor = 2
 
 ["test_rust_autofill_address_parity.js"]
 
@@ -135,6 +136,8 @@ head = "head.js ../../../../../services/sync/tests/unit/head_appinfo.js ../../..
 # read when Service builds its engine table -- too early for the test body to
 # set it.
 prefs = ["services.sync.engine.creditcards.available=true"]
+
+["test_savedCreditCardCounts.js"]
 
 ["test_savedFieldNames.js"]
 

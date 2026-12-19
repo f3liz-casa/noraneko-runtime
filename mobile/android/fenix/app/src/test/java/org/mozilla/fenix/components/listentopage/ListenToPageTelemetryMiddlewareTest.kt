@@ -16,7 +16,12 @@ import mozilla.components.feature.listentopage.PlaybackSpeed
 import mozilla.components.feature.listentopage.PlaybackState
 import mozilla.components.feature.listentopage.Voice
 import mozilla.components.feature.listentopage.VoiceState
+import mozilla.components.feature.listentopage.content.LanguageSource
+import mozilla.components.feature.listentopage.facts.ListenToPageFacts
 import mozilla.components.feature.listentopage.listenReducer
+import mozilla.components.support.base.Component
+import mozilla.components.support.base.facts.Action
+import mozilla.components.support.base.facts.Fact
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -41,6 +46,7 @@ class ListenToPageTelemetryMiddlewareTest {
 
         assertNotNull(ListenToPage.playPressed.testGetValue())
         assertNull(ListenToPage.pausePressed.testGetValue())
+        assertEquals("in_app", ListenToPage.playPressed.testGetValue()!!.single().extra?.get("source"))
     }
 
     @Test
@@ -52,6 +58,7 @@ class ListenToPageTelemetryMiddlewareTest {
 
         assertNotNull(ListenToPage.pausePressed.testGetValue())
         assertNull(ListenToPage.playPressed.testGetValue())
+        assertEquals("in_app", ListenToPage.pausePressed.testGetValue()!!.single().extra?.get("source"))
     }
 
     @Test
@@ -62,6 +69,7 @@ class ListenToPageTelemetryMiddlewareTest {
 
         assertNotNull(ListenToPage.pausePressed.testGetValue())
         assertNull(ListenToPage.playPressed.testGetValue())
+        assertEquals("in_app", ListenToPage.pausePressed.testGetValue()!!.single().extra?.get("source"))
     }
 
     @Test
@@ -71,6 +79,7 @@ class ListenToPageTelemetryMiddlewareTest {
         store.dispatch(ListenAction.Controls.RewindClicked)
 
         assertNotNull(ListenToPage.skipBackPressed.testGetValue())
+        assertEquals("in_app", ListenToPage.skipBackPressed.testGetValue()!!.single().extra?.get("source"))
     }
 
     @Test
@@ -80,6 +89,7 @@ class ListenToPageTelemetryMiddlewareTest {
         store.dispatch(ListenAction.Controls.ForwardClicked)
 
         assertNotNull(ListenToPage.skipForwardPressed.testGetValue())
+        assertEquals("in_app", ListenToPage.skipForwardPressed.testGetValue()!!.single().extra?.get("source"))
     }
 
     @Test
@@ -165,6 +175,7 @@ class ListenToPageTelemetryMiddlewareTest {
         store.dispatch(ListenAction.Controls.PlaybackSpeedSelected(PlaybackSpeed.X1_5))
 
         assertEquals("1.5", ListenToPage.speedSelected.testGetValue()!!.single().extra?.get("speed"))
+        assertEquals("in_app", ListenToPage.speedSelected.testGetValue()!!.single().extra?.get("source"))
     }
 
     @Test
@@ -203,6 +214,30 @@ class ListenToPageTelemetryMiddlewareTest {
         store.dispatch(ListenAction.Content.ContentReady(languageTag = "en-US"))
 
         assertEquals("en-US", ListenToPage.contentReady.testGetValue()!!.single().extra?.get("language"))
+    }
+
+    @Test
+    fun `WHEN content is ready in the language the page declares THEN record content_ready with the page source`() {
+        val store = createStore(phase = PlaybackPhase.Idle)
+
+        store.dispatch(ListenAction.Content.ContentReady(languageTag = "de", languageSource = LanguageSource.Page))
+
+        val extra = ListenToPage.contentReady.testGetValue()!!.single().extra
+        assertEquals("de", extra?.get("language"))
+        assertEquals("page", extra?.get("language_source"))
+    }
+
+    @Test
+    fun `WHEN content is ready in the fallback language THEN record content_ready with the device source`() {
+        val store = createStore(phase = PlaybackPhase.Idle)
+
+        store.dispatch(
+            ListenAction.Content.ContentReady(languageTag = "en-US", languageSource = LanguageSource.Fallback)
+        )
+
+        val extra = ListenToPage.contentReady.testGetValue()!!.single().extra
+        assertEquals("en-US", extra?.get("language"))
+        assertEquals("device", extra?.get("language_source"))
     }
 
     @Test
@@ -275,6 +310,36 @@ class ListenToPageTelemetryMiddlewareTest {
     }
 
     @Test
+    fun `WHEN the session is stopped by closing reader mode THEN record stopped with reader_mode_closed`() {
+        val store = createStore(phase = PlaybackPhase.Playing)
+
+        store.dispatch(ListenAction.Session.StopRequested(ListenAction.Session.StopSource.ReaderModeClosed))
+
+        assertEquals("reader_mode_closed", ListenToPage.stopped.testGetValue()!!.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `WHEN the session is stopped by turning the feature off THEN record stopped with feature_disabled`() {
+        val store = createStore(phase = PlaybackPhase.Paused)
+
+        store.dispatch(ListenAction.Session.StopRequested(ListenAction.Session.StopSource.FeatureDisabled))
+
+        assertEquals("feature_disabled", ListenToPage.stopped.testGetValue()!!.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `WHEN the media session ended outside the app THEN record stopped with media_session_ended_outside_app`() {
+        val store = createStore(phase = PlaybackPhase.Paused)
+
+        store.dispatch(ListenAction.Session.StopRequested(ListenAction.Session.StopSource.MediaSessionEndedOutsideApp))
+
+        assertEquals(
+            "media_session_ended_outside_app",
+            ListenToPage.stopped.testGetValue()!!.single().extra?.get("source"),
+        )
+    }
+
+    @Test
     fun `WHEN no offline voice is available THEN record no_offline_voice with the language`() {
         val store = createStore(phase = PlaybackPhase.Idle, languageTag = "en-US")
 
@@ -319,6 +384,46 @@ class ListenToPageTelemetryMiddlewareTest {
         assertNull(ListenToPage.playPressed.testGetValue())
         assertNull(ListenToPage.voiceListOpened.testGetValue())
     }
+
+    @Test
+    fun `WHEN play is pressed in the media controls THEN record play_pressed from media_controls`() {
+        ListenToPageTelemetryMiddleware().process(mediaControlFact(ListenToPageFacts.Items.PLAY_PRESSED))
+
+        assertEquals("media_controls", ListenToPage.playPressed.testGetValue()!!.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `WHEN pause is pressed in the media controls THEN record pause_pressed from media_controls`() {
+        ListenToPageTelemetryMiddleware().process(mediaControlFact(ListenToPageFacts.Items.PAUSE_PRESSED))
+
+        assertEquals("media_controls", ListenToPage.pausePressed.testGetValue()!!.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `WHEN skip back is pressed in the media controls THEN record skip_back_pressed from media_controls`() {
+        ListenToPageTelemetryMiddleware().process(mediaControlFact(ListenToPageFacts.Items.SKIP_BACK_PRESSED))
+
+        assertEquals("media_controls", ListenToPage.skipBackPressed.testGetValue()!!.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `WHEN skip forward is pressed in the media controls THEN record skip_forward_pressed from media_controls`() {
+        ListenToPageTelemetryMiddleware().process(mediaControlFact(ListenToPageFacts.Items.SKIP_FORWARD_PRESSED))
+
+        assertEquals("media_controls", ListenToPage.skipForwardPressed.testGetValue()!!.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `WHEN the speed is changed in the media controls THEN record speed_selected with the speed from media_controls`() {
+        ListenToPageTelemetryMiddleware().process(mediaControlFact(ListenToPageFacts.Items.SPEED_SELECTED, "1.5"))
+
+        val extra = ListenToPage.speedSelected.testGetValue()!!.single().extra
+        assertEquals("1.5", extra?.get("speed"))
+        assertEquals("media_controls", extra?.get("source"))
+    }
+
+    private fun mediaControlFact(item: String, value: String? = null) =
+        Fact(component = Component.FEATURE_LISTENTOPAGE, action = Action.CLICK, item = item, value = value)
 
     private fun createStore(
         phase: PlaybackPhase,

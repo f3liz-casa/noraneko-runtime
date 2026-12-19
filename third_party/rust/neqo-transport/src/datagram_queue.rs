@@ -21,7 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use neqo_common::{qdebug, qtrace, to_u64};
+use neqo_common::to_u64;
+use tracing::{debug, trace};
 
 use crate::{
     rtt::{DEFAULT_INITIAL_RTT, GRANULARITY},
@@ -148,6 +149,21 @@ pub enum DatagramQueueOutcome {
     Overflowed { dropped: usize },
 }
 
+/// What removing a session's queue took with it, for the caller to report.
+#[derive(Debug, Default, PartialEq, Eq)]
+#[must_use]
+pub struct DroppedDatagrams {
+    /// Datagrams still queued, now discarded unsent.
+    pub queued: u64,
+    /// Sent datagrams not yet returned by `take_sent_count`.
+    pub sent: u64,
+    /// Expired datagrams not yet returned by `take_expired_count`.
+    pub expired: u64,
+    /// Datagrams too big for the path MTU not yet returned by
+    /// `take_too_big_count`.
+    pub too_big: u64,
+}
+
 /// A snapshot of this session's outgoing-datagram queue state, e.g. for
 /// sizing the send credit a caller grants its own producer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +182,9 @@ pub struct DatagramQueueCapacity {
     /// Exposed so a caller deriving a windowed credit grant from
     /// `remaining_bytes` has the window size to dedupe updates against.
     pub max_queued_bytes: usize,
+    /// The fixed overhead each datagram is charged on top of its allocated
+    /// capacity, for a caller that charges its own send credit the same way.
+    pub per_datagram_overhead: usize,
 }
 
 #[derive(Debug)]
@@ -384,6 +403,13 @@ pub struct DatagramQueue {
     /// order, and whoever drains this next counts every one of them exactly
     /// once.
     expired: u64,
+    /// Datagrams written into a packet, not yet returned by
+    /// [`Self::take_sent_count`].
+    sent: u64,
+    /// Datagrams dropped at packet-build time for not fitting the path MTU,
+    /// not yet returned by [`Self::take_too_big_count`].  Enqueueing only
+    /// checks the peer's limit, which can exceed the path MTU.
+    too_big: u64,
 }
 
 impl DatagramQueue {
@@ -401,6 +427,28 @@ impl DatagramQueue {
         self.max_age.unwrap_or(default_max_age)
     }
 
+    /// Count a datagram from [`Self::take_next`] as written into a packet.
+    pub const fn record_sent(&mut self) {
+        self.sent += 1;
+    }
+
+    /// Return and reset the count of datagrams sent since the last call.
+    pub fn take_sent_count(&mut self) -> u64 {
+        std::mem::take(&mut self.sent)
+    }
+
+    /// Count a datagram from [`Self::take_next`] as dropped for not fitting
+    /// the path MTU.
+    pub const fn record_too_big(&mut self) {
+        self.too_big += 1;
+    }
+
+    /// Return and reset the count of datagrams dropped as too big since the
+    /// last call.
+    pub fn take_too_big_count(&mut self) -> u64 {
+        std::mem::take(&mut self.too_big)
+    }
+
     /// `None` disables the count-based mark entirely, leaving only the byte
     /// budget. It is *not* the mapping for `outgoingMaxBufferedDatagrams == 0`,
     /// which means "always above the mark" - a caller converting the `WebIDL`
@@ -413,7 +461,7 @@ impl DatagramQueue {
     /// a caller with several writables on one session has to scale the value
     /// it sets here, or leave the mark `None` and gate per writable itself.
     pub fn set_max_buffered_datagrams(&mut self, mark: Option<NonZeroUsize>) {
-        qtrace!("Setting max-buffered limit to {mark:?}");
+        trace!("Setting max-buffered limit to {mark:?}");
         self.max_buffered_datagrams = mark;
     }
 
@@ -424,7 +472,7 @@ impl DatagramQueue {
     /// away from [`DEFAULT_MAX_QUEUED_BYTES`].
     #[cfg(test)]
     pub fn set_max_queued_bytes(&mut self, bytes: usize) {
-        qtrace!("Setting max queued bytes to {bytes}");
+        trace!("Setting max queued bytes to {bytes}");
         self.max_queued_bytes = bytes;
     }
 
@@ -447,7 +495,7 @@ impl DatagramQueue {
         default_max_age: Duration,
     ) {
         let clamped = max_age.map(|v| v.max(EXPLICIT_MAX_AGE_FLOOR));
-        qtrace!("Setting max age to {max_age:?} (clamped: {clamped:?})");
+        trace!("Setting max age to {max_age:?} (clamped: {clamped:?})");
         self.max_age = clamped;
         _ = self.expire(now, default_max_age);
     }
@@ -476,13 +524,6 @@ impl DatagramQueue {
     /// by whichever caller ran [`Self::expire`].
     pub fn take_expired_count(&mut self) -> u64 {
         std::mem::take(&mut self.expired)
-    }
-
-    /// Whether [`Self::take_expired_count`] would return a nonzero count,
-    /// without consuming it.
-    #[must_use]
-    pub const fn has_expired(&self) -> bool {
-        self.expired > 0
     }
 
     /// The `(send_order, group_id)` key of the globally lowest-priority
@@ -523,11 +564,9 @@ impl DatagramQueue {
             let dgram = group.pop_front(order)?;
             (dgram, group.is_empty())
         };
-        qdebug!(
+        debug!(
             "Queue at byte budget ({}/{}), dropping datagram {:?} from group {group_id:?}",
-            self.total_bytes,
-            self.max_queued_bytes,
-            dgram.id,
+            self.total_bytes, self.max_queued_bytes, dgram.id,
         );
         Some(self.finish_removal(group_id, group_empty, dgram))
     }
@@ -587,11 +626,10 @@ impl DatagramQueue {
             }
         }
         if outranked && evicted_count == 0 {
-            qdebug!(
+            debug!(
                 "Queue at byte budget ({}/{}), dropping incoming datagram {id:?} \
                  (group={send_group_id:?}, order={send_order}): lower priority than everything queued",
-                self.total_bytes,
-                self.max_queued_bytes
+                self.total_bytes, self.max_queued_bytes
             );
             // A full queue is backpressure whatever the max-buffered limit says,
             // and the caller is told to wait for a resume signal on every
@@ -622,11 +660,10 @@ impl DatagramQueue {
             self.block_on(ANY_PROGRESS);
             DatagramQueueOutcome::MaxBufferedReached
         };
-        qtrace!(
+        trace!(
             "Enqueued datagram {id:?} (group={send_group_id:?}, order={send_order}), \
              total={} ({} bytes), outcome: {outcome:?}",
-            self.total_count,
-            self.total_bytes,
+            self.total_count, self.total_bytes,
         );
 
         outcome
@@ -663,7 +700,7 @@ impl DatagramQueue {
         let group = self.groups.get_mut(&group_id)?;
         let (order, dgram) = group.pop_highest()?;
         let drained = group.is_empty();
-        qtrace!(
+        trace!(
             "Datagram {:?} taken (group={group_id:?}, order={order})",
             dgram.id
         );
@@ -812,6 +849,7 @@ impl DatagramQueue {
             remaining_bytes: self.max_queued_bytes.saturating_sub(self.total_bytes),
             queued_datagrams: self.total_count,
             max_queued_bytes: self.max_queued_bytes,
+            per_datagram_overhead: PER_DATAGRAM_OVERHEAD,
         }
     }
 
@@ -839,6 +877,8 @@ impl Default for DatagramQueue {
             blocked: None,
             max_age: None,
             expired: 0,
+            sent: 0,
+            too_big: 0,
         }
     }
 }
@@ -903,6 +943,22 @@ mod tests {
     }
 
     #[test]
+    fn reported_overhead_matches_the_charge() {
+        let mut q = DatagramQueue::default();
+        let t = now();
+        let before = q.capacity();
+        let data = vec![0; 1200];
+        let allocated = data.capacity();
+
+        enq(&mut q, data, 1, t, 0, 0);
+
+        assert_eq!(
+            q.capacity().remaining_bytes,
+            before.remaining_bytes - (allocated + before.per_datagram_overhead)
+        );
+    }
+
+    #[test]
     fn capacity_tracks_bytes_and_count() {
         let mut q = DatagramQueue::default();
         q.set_max_queued_bytes(3 * charge(2)); // room for exactly three 2-byte datagrams
@@ -914,6 +970,7 @@ mod tests {
                 remaining_bytes: 3 * charge(2),
                 queued_datagrams: 0,
                 max_queued_bytes: 3 * charge(2),
+                per_datagram_overhead: PER_DATAGRAM_OVERHEAD,
             }
         );
 
@@ -924,6 +981,7 @@ mod tests {
                 remaining_bytes: 2 * charge(2),
                 queued_datagrams: 1,
                 max_queued_bytes: 3 * charge(2),
+                per_datagram_overhead: PER_DATAGRAM_OVERHEAD,
             }
         );
 
@@ -935,6 +993,7 @@ mod tests {
                 remaining_bytes: 3 * charge(2),
                 queued_datagrams: 0,
                 max_queued_bytes: 3 * charge(2),
+                per_datagram_overhead: PER_DATAGRAM_OVERHEAD,
             }
         );
     }
@@ -1515,14 +1574,11 @@ mod tests {
         q.set_max_age(Some(Duration::from_millis(10)), t0, NO_DEFAULT);
         enq(&mut q, vec![1], 1, t0, 0, 0);
         enq(&mut q, vec![2], 2, t0 + Duration::from_millis(5), 0, 0);
-        assert!(!q.has_expired());
 
         assert_eq!(q.expire(t0 + Duration::from_millis(10), NO_DEFAULT), 1);
-        assert!(q.has_expired());
         assert_eq!(q.expire(t0 + Duration::from_millis(15), NO_DEFAULT), 1);
 
         assert_eq!(q.take_expired_count(), 2);
-        assert!(!q.has_expired());
         assert_eq!(q.take_expired_count(), 0);
     }
 

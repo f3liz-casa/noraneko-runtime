@@ -441,8 +441,7 @@ static int32_t PerformWait(Instance* instance, uint32_t memoryIndex,
 
   mozilla::Maybe<mozilla::TimeDuration> timeout;
   if (timeout_ns >= 0) {
-    timeout = mozilla::Some(
-        mozilla::TimeDuration::FromMicroseconds(double(timeout_ns) / 1000));
+    timeout = mozilla::Some(mozilla::TimeDuration::FromNanoseconds(timeout_ns));
   }
 
   MOZ_ASSERT(byteOffset <= SIZE_MAX, "Bounds check is broken");
@@ -2481,7 +2480,8 @@ Instance::Instance(JSContext* cx, Handle<WasmInstanceObject*> object,
       ieeeMxcsr_(0),
       wasmMxcsr_(0),
 #endif
-      allocationMetadataBuilder_(nullptr),
+      hasAllocationMetadataBuilder_(
+          cx->realm()->hasAllocationMetadataBuilder()),
       addressOfLastBufferedWholeCell_(
           cx->runtime()->gc.addressOfLastBufferedWholeCell()) {
   std::fill(std::begin(baselineScratchWords_), std::end(baselineScratchWords_),
@@ -3193,6 +3193,20 @@ void Instance::submitCallRefHints(uint32_t funcIndex) {
   }
 }
 
+void Instance::resetPretenuredAllocSites() {
+  if (!allocSites_) {
+    return;
+  }
+
+  uint32_t allocSitesCount = codeTailMeta().numAllocSites;
+  for (uint32_t i = 0; i < allocSitesCount; i++) {
+    gc::AllocSite* site = &allocSites_[i];
+    if (site->initialHeap() == gc::Heap::Tenured) {
+      site->maybeResetState();
+    }
+  }
+}
+
 bool Instance::debugFilter(uint32_t funcIndex) const {
   return (debugFilter_[funcIndex / 32] >> funcIndex % 32) & 1;
 }
@@ -3378,9 +3392,33 @@ uintptr_t Instance::traceFrame(JSTracer* trc, const wasm::WasmFrameIter& wfi,
                                uint8_t* nextPC,
                                uintptr_t highestByteVisitedInPrevFrame) {
   const StackMap* map = code().lookupStackMap(nextPC);
+#ifdef DEBUG
+  if (maybeDebug_) {
+    // Every frame of a function compiled by the baseline compiler in debug
+    // mode should have a stackmap here, with two exceptions:
+    //
+    // * Import-function wrappers aren't compiled by the baseline compiler, and
+    //   have no stackmaps.
+    //
+    // * A frame at a ReturnStub call site has no stackmap.  It is the hidden
+    //   frame that MacroAssembler::wasmCollapseFrameSlow creates for a
+    //   return call to an import or to a function in another instance, and
+    //   it stays on the stack while the callee runs, so a GC can see it.  But
+    //   it holds only a wasm::Frame, the instance fields, shadow stack space
+    //   and alignment padding; there are no GC pointers in it.
+    const CodeRange* range = code().lookupFuncRange(nextPC);
+    CallSite site;
+    bool atReturnStub = code().lookupCallSite(nextPC, &site) &&
+                        site.kind() == CallSiteKind::ReturnStub;
+    MOZ_ASSERT_IF(
+        range && !codeMeta().funcIsImport(range->funcIndex()) && !atReturnStub,
+        map);
+  }
+#endif
   if (!map) {
     return 0;
   }
+
   Frame* frame = wfi.frame();
   uintptr_t* stackWords =
       GetFrameScanStartForStackMap(frame, map, &highestByteVisitedInPrevFrame);

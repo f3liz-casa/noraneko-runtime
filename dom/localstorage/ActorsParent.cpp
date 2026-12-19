@@ -72,6 +72,7 @@
 #include "mozilla/dom/StorageDBUpdater.h"
 #include "mozilla/dom/StorageUtils.h"
 #include "mozilla/dom/ipc/IdType.h"
+#include "mozilla/dom/quota/ArtificialFailure.h"
 #include "mozilla/dom/quota/AssertionsImpl.h"
 #include "mozilla/dom/quota/CachingDatabaseConnection.h"
 #include "mozilla/dom/quota/CheckedUnsafePtr.h"
@@ -1253,6 +1254,9 @@ class Connection final : public CachingDatabaseConnection {
   RefPtr<ConnectionThread> mConnectionThread;
   RefPtr<QuotaClient> mQuotaClient;
   nsCOMPtr<nsITimer> mFlushTimer;
+  // Set when Close is called while a flush is in progress. The close is then
+  // deferred until the flush finishes.
+  nsCOMPtr<nsIRunnable> mPendingCloseCallback;
   ConnectionWriteOptimizer mWriteOptimizer;
   // XXX Consider changing this to ClientMetadata.
   const OriginMetadata mOriginMetadata;
@@ -1269,6 +1273,7 @@ class Connection final : public CachingDatabaseConnection {
   const bool mDatabaseWasNotAvailable;
   bool mHasCreatedDatabase;
   bool mFlushScheduled;
+  bool mFlushInProgress;
 #ifdef DEBUG
   bool mInUpdateBatch;
   bool mFinished;
@@ -1346,6 +1351,12 @@ class Connection final : public CachingDatabaseConnection {
 
   void Flush();
 
+  void DispatchFlush();
+
+  void FlushAndClose(nsIRunnable* aCallback);
+
+  void OnFlushFinished();
+
   static void FlushTimerCallback(nsITimer* aTimer, void* aClosure);
 };
 
@@ -1398,6 +1409,8 @@ class Connection::FlushOp final : public ConnectionDatastoreOperationBase {
 
  private:
   nsresult DoDatastoreWork() override;
+
+  void OnFailure(nsresult aResultCode) override;
 
   void Cleanup() override;
 };
@@ -2538,10 +2551,11 @@ class ArchivedOriginScope {
     UniquePtr<OriginAttributesPattern> mPattern;
 
     explicit Pattern(const OriginAttributesPattern& aPattern)
-        : mPattern(MakeUnique<OriginAttributesPattern>(aPattern)) {}
+        : mPattern(std::make_unique<OriginAttributesPattern>(aPattern)) {}
 
     Pattern(const Pattern& aOther)
-        : mPattern(MakeUnique<OriginAttributesPattern>(*aOther.mPattern)) {}
+        : mPattern(
+              std::make_unique<OriginAttributesPattern>(*aOther.mPattern)) {}
 
     Pattern(Pattern&& aOther) = default;
 
@@ -2867,7 +2881,7 @@ nsresult LoadArchivedOrigins() {
           "SELECT DISTINCT originAttributes, originKey "
           "FROM webappsstore2;"_ns));
 
-  auto archivedOrigins = MakeUnique<ArchivedOriginHashtable>();
+  auto archivedOrigins = std::make_unique<ArchivedOriginHashtable>();
 
   // XXX Actually, this could use a hashtable variant of
   // CollectElementsWhileHasResult
@@ -2888,8 +2902,8 @@ nsresult LoadArchivedOrigins() {
                Err(NS_ERROR_FAILURE));
 
         archivedOrigins->InsertOrUpdate(
-            hashKey,
-            MakeUnique<ArchivedOriginInfo>(originAttributes, originNoSuffix));
+            hashKey, std::make_unique<ArchivedOriginInfo>(originAttributes,
+                                                          originNoSuffix));
 
         return Ok{};
       }));
@@ -3614,7 +3628,7 @@ void DatastoreWriteOptimizer::ApplyAndReset(
             // about the UpdateWithMove flag.
 
             aOrderedItems.RemoveElementAt(index);
-            entry.Data() = MakeUnique<InsertItemInfo>(
+            entry.Data() = std::make_unique<InsertItemInfo>(
                 updateItemInfo->SerialNumber(), updateItemInfo->GetKey(),
                 updateItemInfo->GetValue());
           } else {
@@ -3666,7 +3680,7 @@ Result<int64_t, nsresult> ConnectionWriteOptimizer::Perform(
   }
 
   for (const auto& entry : mWriteInfos) {
-    const WriteInfo* const writeInfo = entry.GetWeak();
+    const WriteInfo* const writeInfo = entry.GetRawPtr();
 
     switch (writeInfo->GetType()) {
       case WriteInfo::InsertItem:
@@ -3887,7 +3901,8 @@ Connection::Connection(ConnectionThread* aConnectionThread,
       mMaybeCipherKey(aMaybeCipherKey),
       mDatabaseWasNotAvailable(aDatabaseWasNotAvailable),
       mHasCreatedDatabase(false),
-      mFlushScheduled(false)
+      mFlushScheduled(false),
+      mFlushInProgress(false)
 #ifdef DEBUG
       ,
       mInUpdateBatch(false),
@@ -3902,6 +3917,8 @@ Connection::Connection(ConnectionThread* aConnectionThread,
 Connection::~Connection() {
   AssertIsOnOwningThread();
   MOZ_ASSERT(!mFlushScheduled);
+  MOZ_ASSERT(!mFlushInProgress);
+  MOZ_ASSERT(!mPendingCloseCallback);
   MOZ_ASSERT(!mInUpdateBatch);
   MOZ_ASSERT(mFinished);
 }
@@ -3917,19 +3934,23 @@ void Connection::Dispatch(ConnectionDatastoreOperationBase* aOp) {
 void Connection::Close(nsIRunnable* aCallback) {
   AssertIsOnOwningThread();
   MOZ_ASSERT(aCallback);
+  MOZ_ASSERT(!mPendingCloseCallback);
 
   if (mFlushScheduled) {
     MOZ_ASSERT(mFlushTimer);
     MOZ_ALWAYS_SUCCEEDS(mFlushTimer->Cancel());
 
-    Flush();
-
-    mFlushTimer = nullptr;
+    mFlushScheduled = false;
   }
 
-  RefPtr<CloseOp> op = new CloseOp(this, aCallback);
+  mFlushTimer = nullptr;
 
-  Dispatch(op);
+  if (mFlushInProgress) {
+    mPendingCloseCallback = aCallback;
+    return;
+  }
+
+  FlushAndClose(aCallback);
 }
 
 void Connection::SetItem(const nsString& aKey, const LSValue& aValue,
@@ -4145,13 +4166,58 @@ void Connection::Flush() {
   AssertIsOnOwningThread();
   MOZ_ASSERT(mFlushScheduled);
 
-  if (mWriteOptimizer.HasWrites()) {
-    RefPtr<FlushOp> op = new FlushOp(this, std::move(mWriteOptimizer));
+  mFlushScheduled = false;
 
-    Dispatch(op);
+  if (!mWriteOptimizer.HasWrites()) {
+    return;
   }
 
-  mFlushScheduled = false;
+  if (mFlushInProgress) {
+    ScheduleFlush();
+    return;
+  }
+
+  DispatchFlush();
+}
+
+void Connection::DispatchFlush() {
+  AssertIsOnOwningThread();
+  MOZ_ASSERT(mWriteOptimizer.HasWrites());
+  MOZ_ASSERT(!mFlushInProgress);
+
+  RefPtr<FlushOp> op = new FlushOp(this, std::move(mWriteOptimizer));
+
+  mFlushInProgress = true;
+
+  Dispatch(op);
+}
+
+void Connection::FlushAndClose(nsIRunnable* aCallback) {
+  AssertIsOnOwningThread();
+  MOZ_ASSERT(aCallback);
+  MOZ_ASSERT(!mFlushScheduled);
+  MOZ_ASSERT(!mFlushInProgress);
+
+  if (mWriteOptimizer.HasWrites()) {
+    DispatchFlush();
+  }
+
+  RefPtr<CloseOp> op = new CloseOp(this, aCallback);
+
+  Dispatch(op);
+}
+
+void Connection::OnFlushFinished() {
+  AssertIsOnOwningThread();
+  MOZ_ASSERT(mFlushInProgress);
+
+  mFlushInProgress = false;
+
+  if (mPendingCloseCallback) {
+    nsCOMPtr<nsIRunnable> callback = std::move(mPendingCloseCallback);
+
+    FlushAndClose(callback);
+  }
 }
 
 // static
@@ -4245,12 +4311,29 @@ nsresult Connection::FlushOp::DoDatastoreWork() {
 
     QM_TRY(MOZ_TO_RESULT(UpdateUsageFile(usageFile, usageJournalFile, usage)));
 
+    // For testing purposes only
+    QM_TRY(ArtificialFailure(
+        nsIQuotaArtificialFailure::CATEGORY_LOCAL_STORAGE_FLUSH));
+
     QM_TRY(MOZ_TO_RESULT(autoWriteTransaction.Commit()));
 
-    QM_TRY(MOZ_TO_RESULT(usageJournalFile->Remove(false)));
+    // The writes are committed at this point, so failing here would make
+    // OnFailure merge them back and apply their delta a second time.
+    // A leftover journal only causes a usage rescan in QuotaClient::InitOrigin,
+    // so it's safe to only warn here.
+    QM_WARNONLY_TRY(QM_TO_RESULT(usageJournalFile->Remove(false)));
   }
 
   return NS_OK;
+}
+
+void Connection::FlushOp::OnFailure(nsresult aResultCode) {
+  ConnectionDatastoreOperationBase::OnFailure(aResultCode);
+
+  // If flush failed, merge back the failing operations back to the current
+  // connection so they are not lost, and will be executed as part of the next
+  // flush.
+  mConnection->mWriteOptimizer.MergeFrom(std::move(mWriteOptimizer));
 }
 
 void Connection::FlushOp::Cleanup() {
@@ -4259,6 +4342,8 @@ void Connection::FlushOp::Cleanup() {
   mWriteOptimizer.Reset();
 
   MOZ_ASSERT(!mWriteOptimizer.HasWrites());
+
+  mConnection->OnFlushFinished();
 
   ConnectionDatastoreOperationBase::Cleanup();
 }
@@ -7436,7 +7521,7 @@ void PrepareDatastoreOp::GetResponse(LSRequestResponse& aResponse) {
     gPreparedDatastores = new PreparedDatastoreHashtable();
   }
   const auto& preparedDatastore = gPreparedDatastores->InsertOrUpdate(
-      mDatastoreId, MakeUnique<PreparedDatastore>(
+      mDatastoreId, std::make_unique<PreparedDatastore>(
                         mDatastore, ContentParentHandle(), Origin(),
                         mDatastoreId, /* aForPreload */ mForPreload));
 

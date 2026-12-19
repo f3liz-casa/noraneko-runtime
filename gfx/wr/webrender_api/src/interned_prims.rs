@@ -14,17 +14,21 @@
 
 use crate::serde::{Serialize, Deserialize};
 use crate::{
-    AlphaMode, AlphaType, BoxShadowClipMode, ColorDepth, ColorRange, ColorU, ExtendMode, ImageKey,
-    ImageRendering, LineOrientation, LineStyle, PropertyBinding, YuvColorSpace, YuvFormat,
+    AlphaMode, AlphaType, BorderRadius, BorderSide, BorderStyle, BoxShadowClipMode, ClipMode,
+    ColorDepth, ColorF, ColorRange, ColorU, ExtendMode, FillRule, FontInstanceKey, GlyphOptions, GlyphShadowMode, ImageKey, ImageMask,
+    ImageRendering, LineOrientation, LineStyle, NormalBorder, PropertyBinding, RasterSpace, YuvColorSpace,
+    YuvFormat,
 };
+use crate::interning::Handle;
+use crate::path::Path;
 use crate::key_types::{
-    BorderRadiusAu, ConicGradientParams, GradientStopKey, NinePatchDescriptor,
-    NormalBorderAu, PrimKeyCommonData, RadialGradientParams, SizeKey, StretchSizeKey,
-    SubRectKey, VectorKey,
+    BorderRadiusAu, ConicGradientParams, GlyphInstanceAu, GradientStopKey, NinePatchDescriptor,
+    NormalBorderAu, PointKey, PolygonKey, PrimKeyCommonData, RadialGradientParams, SizeKey,
+    StretchSizeKey, SubRectKey, VectorKey,
 };
-use crate::units::{LayoutSideOffsetsAu, TileOffset};
+use crate::units::{AuHelpers, LayoutSideOffsets, LayoutSideOffsetsAu, TileOffset};
 use app_units::Au;
-use malloc_size_of::MallocSizeOf;
+use malloc_size_of::{MallocSizeOf, MallocSizeOfOps};
 
 /// Generic interning key for the `PrimKey<T>`-based primitives: the common
 /// per-prim key data plus the interned value `T`. (Bespoke keys such as the
@@ -50,6 +54,45 @@ pub struct RectanglePrim {
 
 pub type RectangleKey = PrimKey<RectanglePrim>;
 
+/// Builder-side interning key for a run of glyphs.
+///
+/// This is what `DisplayListBuilder::push_text` interns, so it can only hold
+/// what the content process can see: the font is an unresolved
+/// `FontInstanceKey` rather than a `glyph_rasterizer::FontInstance`, which the
+/// scene builder resolves on the other side. Everything else that distinguishes
+/// one run's rasterization from another's is here, so two runs sharing a key
+/// really can share one interned entry.
+///
+/// Distinct from `webrender`'s `prim_store::text_run::TextRun`, which is the
+/// receiver's resolved view of the same run.
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub struct TextRunKey {
+    /// Primitive flags and anti-aliasing edges, like every other key.
+    pub common: PrimKeyCommonData,
+    pub font_key: FontInstanceKey,
+    pub color: ColorU,
+    pub glyph_options: Option<GlyphOptions>,
+    /// Pen positions relative to the run's pre-normalization bounds origin,
+    /// quantized to app units. Relative so the key is unaffected by where the
+    /// run sits, and quantized so sub-app-unit noise cannot split the key.
+    pub glyphs: Vec<GlyphInstanceAu>,
+    /// Whether this run is a shadow copy, and if so whether it is blurred.
+    /// Shadow glyphs sample colour bitmaps as alpha, so a shadow and its
+    /// original are not interchangeable even with identical glyphs.
+    pub shadow: GlyphShadowMode,
+    /// Raster space resolved from the enclosing stacking contexts at push time
+    /// (a blurred shadow overrides it to `Local(1.0)`). Part of the key because
+    /// it decides how the glyphs get rasterized.
+    pub requested_raster_space: RasterSpace,
+}
+
+impl MallocSizeOf for TextRunKey {
+    fn size_of(&self, ops: &mut MallocSizeOfOps) -> usize {
+        // Only the glyph vector is heap allocated; everything else is inline.
+        self.glyphs.size_of(ops)
+    }
+}
+
 #[derive(Debug, Clone, MallocSizeOf, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct BoxShadow {
     pub color: ColorU,
@@ -61,7 +104,7 @@ pub struct BoxShadow {
     /// local space.
     pub box_offset: VectorKey,
     /// Signed spread radius. Positive for Outset, negative for Inset
-    /// (matches the convention in `add_box_shadow`).
+    /// (matches the convention in `DisplayListBuilder::push_box_shadow`).
     pub spread_amount: Au,
 }
 
@@ -279,4 +322,83 @@ impl ConicGradientKey {
             nine_patch: conic_grad.nine_patch,
         }
     }
+}
+
+/// The shape of a clip, without its rect: the rect and the spatial node are
+/// per instance and stay on the clip tree node, so most rectangle clips on a
+/// page share one entry. For rounded-rect clips the stored radii are
+/// unclamped; each consumer clamps against the instance clip rect as needed.
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, MallocSizeOf, Serialize, Deserialize)]
+pub enum ClipItemKeyKind {
+    Rectangle(ClipMode),
+    RoundedRectangle(BorderRadiusAu, LayoutSideOffsetsAu, ClipMode),
+    /// The polygon handle is into the same builder's polygon interner, so it
+    /// shares the clip's namespace on the receiver.
+    ImageMask(ImageKey, Option<Handle<PolygonKey>>),
+    /// The path handle is into the same builder's path interner, so it shares
+    /// the clip's namespace on the receiver. A handle names one entry for the
+    /// life of the builder, so a recycled path slot gives a different key.
+    ///
+    /// The point is the origin of the clip's rect, which positions the path.
+    /// Clip rects are snapped to the device pixel grid, but the path stays at
+    /// its unsnapped position.
+    Path(Handle<Path>, FillRule, PointKey),
+    Border(BorderClipKey),
+}
+
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, MallocSizeOf, Serialize, Deserialize)]
+pub struct BorderClipKey {
+    pub styles: [BorderStyle; 4],
+    pub radius: BorderRadiusAu,
+    pub widths: LayoutSideOffsetsAu,
+    pub inset: LayoutSideOffsetsAu,
+}
+
+impl BorderClipKey {
+    pub fn new(border: &NormalBorder, widths: LayoutSideOffsets) -> Self {
+        Self {
+            styles: [border.top.style, border.right.style, border.bottom.style, border.left.style],
+            radius: border.radius.into(),
+            widths: widths.to_au(),
+            inset: border.inset.to_au(),
+        }
+    }
+
+    pub fn border(self) -> NormalBorder {
+        let side = |style| BorderSide { color: ColorF::WHITE, style };
+        let mut border = NormalBorder {
+            top: side(self.styles[0]), right: side(self.styles[1]),
+            bottom: side(self.styles[2]), left: side(self.styles[3]),
+            radius: self.radius.into(),
+            inset: LayoutSideOffsets::from_au(self.inset),
+            do_aa: true,
+        };
+        border.normalize(&LayoutSideOffsets::from_au(self.widths));
+        border
+    }
+}
+
+impl ClipItemKeyKind {
+    pub fn rectangle(mode: ClipMode) -> Self {
+        ClipItemKeyKind::Rectangle(mode)
+    }
+
+    /// Zero radii are a plain rectangle, folded here so both render the same
+    /// and intern to one entry.
+    pub fn rounded_rect(radii: BorderRadius, inset: LayoutSideOffsets, mode: ClipMode) -> Self {
+        if radii.is_zero() {
+            ClipItemKeyKind::rectangle(mode)
+        } else {
+            ClipItemKeyKind::RoundedRectangle(radii.into(), inset.to_au(), mode)
+        }
+    }
+
+    pub fn image_mask(image_mask: &ImageMask, polygon: Option<Handle<PolygonKey>>) -> Self {
+        ClipItemKeyKind::ImageMask(image_mask.image, polygon)
+    }
+}
+
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, MallocSizeOf, Serialize, Deserialize)]
+pub struct ClipItemKey {
+    pub kind: ClipItemKeyKind,
 }

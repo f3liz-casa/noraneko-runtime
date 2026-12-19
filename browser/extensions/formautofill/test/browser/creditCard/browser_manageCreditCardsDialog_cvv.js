@@ -94,7 +94,7 @@ add_task(async function test_indicationShownForSavedSecurityCode() {
     let l10nAttrs = win.document.l10n.getAttributes(option);
     is(
       l10nAttrs.id,
-      "credit-card-label-with-security-code",
+      "credit-card-label-with-security-code-3",
       "The label is wrapped by the security code string"
     );
     ok(

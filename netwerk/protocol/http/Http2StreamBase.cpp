@@ -18,7 +18,6 @@
 #include "Http2Stream.h"
 #include "Http2StreamBase.h"
 #include "mozilla/BasePrincipal.h"
-#include "mozilla/Components.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
 #include "nsHttp.h"
@@ -27,54 +26,50 @@
 #include "nsHttpTransaction.h"
 #include "nsIClassOfService.h"
 #include "nsISocketTransport.h"
+#include "nsSocketTransportService2.h"
 #include "prnetdb.h"
 
 namespace mozilla::net {
 
 NS_IMPL_ADDREF(Http2StreamBase)
+
+bool Http2StreamBase::DispatchRelease() {
+  if (OnSocketThread()) {
+    return false;
+  }
+
+  // gSocketTransportService is cleared on the main thread, which is the only
+  // other thread expected to release a stream.
+  MOZ_ASSERT(NS_IsMainThread());
+  // Without the socket thread, at shutdown, leak the stream instead.
+  if (gSocketTransportService) {
+    (void)gSocketTransportService->Dispatch(
+        NewNonOwningRunnableMethod("net::Http2StreamBase::Release", this,
+                                   &Http2StreamBase::Release),
+        NS_DISPATCH_NORMAL);
+  }
+  return true;
+}
+
 NS_IMETHODIMP_(MozExternalRefCountType)
 Http2StreamBase::Release() {
-  nsrefcnt count;
+  nsrefcnt count = mRefCnt - 1;
+  if (DispatchRelease()) {
+    return count;
+  }
+
   MOZ_ASSERT(0 != mRefCnt, "dup release");
   count = --mRefCnt;
   NS_LOG_RELEASE(this, count, "Http2StreamBase");
   if (0 == count) {
     mRefCnt = 1; /* stablize */
-    // it is essential that the stream be destroyed on the socket thread.
-    DeleteSelfOnSocketThread();
+    delete this;
     return 0;
   }
   return count;
 }
 
 NS_IMPL_QUERY_INTERFACE0(Http2StreamBase)
-
-class DeleteHttp2StreamBase : public Runnable {
- public:
-  explicit DeleteHttp2StreamBase(Http2StreamBase* aStream)
-      : Runnable("net::DeleteHttp2StreamBase"), mStream(aStream) {}
-
-  NS_IMETHOD Run() override {
-    delete mStream;
-    return NS_OK;
-  }
-
- private:
-  Http2StreamBase* mStream;
-};
-
-void Http2StreamBase::DeleteSelfOnSocketThread() {
-  if (OnSocketThread()) {
-    delete this;
-    return;
-  }
-
-  nsCOMPtr<nsIEventTarget> sts =
-      mozilla::components::SocketTransport::Service();
-  nsCOMPtr<nsIRunnable> event = new DeleteHttp2StreamBase(this);
-  (void)NS_WARN_IF(
-      NS_FAILED(sts->Dispatch(event.forget(), NS_DISPATCH_NORMAL)));
-}
 
 Http2StreamBase::Http2StreamBase(uint64_t aTransactionBrowserId,
                                  Http2Session* session, int32_t priority,
@@ -109,7 +104,7 @@ Http2StreamBase::Http2StreamBase(uint64_t aTransactionBrowserId,
   mServerReceiveWindow = session->GetServerInitialStreamWindow();
   mClientReceiveWindow = session->PushAllowance();
 
-  mTxInlineFrame = MakeUnique<uint8_t[]>(mTxInlineFrameSize);
+  mTxInlineFrame = std::make_unique<uint8_t[]>(mTxInlineFrameSize);
 
   static_assert(nsISupportsPriority::PRIORITY_LOWEST <= kNormalPriority,
                 "Lowest Priority should be less than kNormalPriority");
@@ -165,13 +160,11 @@ nsresult Http2StreamBase::ReadSegments(nsAHttpSegmentReader* reader,
   nsresult rv = NS_ERROR_UNEXPECTED;
   mRequestBlockedOnRead = 0;
 
-  if (mRecvdFin || mRecvdReset) {
-    // Don't transmit any request frames if the peer cannot respond
-    LOG3(
-        ("Http2StreamBase %p ReadSegments request stream aborted due to"
-         " response side closure\n",
-         this));
-    return NS_ERROR_ABORT;
+  // Half-closed (remote) may still send (RFC 9113 section 5.1).
+  if (mRecvdReset) {
+    LOG3(("Http2StreamBase %p ReadSegments stop sending after reset\n", this));
+    *countRead = 0;
+    return NS_OK;
   }
 
   // avoid runt chunks if possible by anticipating
@@ -190,6 +183,9 @@ nsresult Http2StreamBase::ReadSegments(nsAHttpSegmentReader* reader,
       mSegmentReader = reader;
       rv = CallToReadData(count, countRead);
       mSegmentReader = nullptr;
+      if (NS_FAILED(mTransmitError)) {
+        break;
+      }
 
       LOG3(("Http2StreamBase::ReadSegments %p trans readsegments rv %" PRIx32
             " read=%d\n",
@@ -299,6 +295,10 @@ nsresult Http2StreamBase::ReadSegments(nsAHttpSegmentReader* reader,
       break;
   }
 
+  if (NS_FAILED(mTransmitError) &&
+      (NS_SUCCEEDED(rv) || rv == NS_BASE_STREAM_WOULD_BLOCK)) {
+    rv = mTransmitError;
+  }
   return rv;
 }
 
@@ -683,6 +683,10 @@ nsresult Http2StreamBase::TransmitFrame(const char* buf, uint32_t* countUsed,
   if (rv == NS_BASE_STREAM_WOULD_BLOCK) {
     MOZ_ASSERT(!forceCommitment, "forceCommitment with WOULD_BLOCK");
     session->TransactionHasDataToWrite(this);
+  } else if (NS_FAILED(rv)) {
+    // The request stream that called OnReadSegment drops this error, so
+    // ReadSegments reports it instead.
+    mTransmitError = rv;
   }
   if (NS_FAILED(rv)) {  // this will include WOULD_BLOCK
     return rv;
@@ -1146,6 +1150,7 @@ void Http2StreamBase::SetRecvdReset(bool aStatus) {
   mRecvdReset = aStatus ? 1 : 0;
   if (!aStatus) return;
   mState = CLOSED;
+  mBlockedOnRwin = false;
 }
 
 void Http2StreamBase::SetSentReset(bool aStatus) {
@@ -1207,8 +1212,12 @@ nsresult Http2StreamBase::OnReadSegment(const char* buf, uint32_t count,
       if (mOpenGenerated) {
         SetHTTPState(OPEN);
         AdjustInitialWindow();
-        // This version of TransmitFrame cannot block
+        // This version of TransmitFrame cannot block, but it fails when the
+        // output queue would grow beyond its limit.
         rv = TransmitFrame(nullptr, nullptr, true);
+        if (NS_FAILED(rv)) {
+          return rv;
+        }
         ChangeState(GENERATING_BODY);
         break;
       }

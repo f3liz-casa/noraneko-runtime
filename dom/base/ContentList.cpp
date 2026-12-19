@@ -351,8 +351,12 @@ uint32_t ContentList::Length() {
 }
 
 Element* ContentList::Item(uint32_t aIndex) {
-  if (mState != State::UpToDate) {
-    PopulateSelf(std::min(aIndex, UINT32_MAX - 1) + 1);
+  uint32_t count = mElements.Length();
+  MOZ_ASSERT_IF(mState == State::Dirty, !count);
+  if (aIndex >= count && mState != State::UpToDate) {
+    // Prefetch progressively more elements if access is sequential
+    uint32_t prefetch = aIndex == count ? std::min(count, 64u) : 0;
+    PopulateSelf(std::min(aIndex, UINT32_MAX - 1 - prefetch) + prefetch + 1);
   }
 
   ASSERT_IN_SYNC;
@@ -384,7 +388,7 @@ inline void ContentList::InsertElementInNamedItemsCache(nsIContent& aContent) {
     }
 
     if (!mNamedItemsCache) {
-      mNamedItemsCache = MakeUnique<NamedItemsCache>();
+      mNamedItemsCache = std::make_unique<NamedItemsCache>();
     }
 
     nsAtom* name = info.mValue->GetAtomValue();
@@ -688,7 +692,8 @@ void ContentList::ContentInserted(nsIContent* aChild,
 
 void ContentList::ContentWillBeRemoved(nsIContent* aChild,
                                        const ContentRemoveInfo&) {
-  if (mState != State::Dirty &&
+  MOZ_ASSERT_IF(mState == State::Dirty, mElements.IsEmpty());
+  if (!mElements.IsEmpty() &&
       MayContainRelevantNodes(aChild->GetParentNode()) &&
       nsContentUtils::IsInSameAnonymousTree(mRootNode, aChild) &&
       MatchSelf<MatchSelfMode::Removal>(aChild)) {
@@ -771,8 +776,7 @@ nsINode* ContentList::GetNextNode(nsINode* aCurrent) {
   return aCurrent->GetNextNode(mRootNode);
 }
 
-void ContentList::PopulateSelf(uint32_t aNeededLength,
-                               uint32_t aExpectedElementsIfDirty) {
+void ContentList::PopulateSelf(uint32_t aNeededLength) {
   if (!mRootNode) {
     return;
   }
@@ -780,11 +784,13 @@ void ContentList::PopulateSelf(uint32_t aNeededLength,
   ASSERT_IN_SYNC;
 
   uint32_t count = mElements.Length();
-  NS_ASSERTION(mState != State::Dirty || count == aExpectedElementsIfDirty,
+  NS_ASSERTION(mState != State::Dirty || count == 0,
                "Reset() not called when setting state to State::Dirty?");
 
-  if (count >= aNeededLength)  // We're all set
+  if (count >= aNeededLength) {
+    // An override may already have appended elements.
     return;
+  }
 
   uint32_t elementsToAppend = aNeededLength - count;
 #ifdef DEBUG
@@ -1201,8 +1207,7 @@ nsINode* LabelsNodeList::GetNextNode(nsINode* aCurrent) {
   return next;
 }
 
-void LabelsNodeList::PopulateSelf(uint32_t aNeededLength,
-                                  uint32_t aExpectedElementsIfDirty) {
+void LabelsNodeList::PopulateSelf(uint32_t aNeededLength) {
   if (!mRootNode) {
     return;
   }
@@ -1211,10 +1216,11 @@ void LabelsNodeList::PopulateSelf(uint32_t aNeededLength,
   nsINode* cur = mRootNode;
   if (mElements.IsEmpty() && cur->IsElement() && Match(cur->AsElement())) {
     mElements.AppendElement(cur->AsElement());
-    ++aExpectedElementsIfDirty;
+    mState = State::Lazy;
+    SetEnabledCallbacks(nsIMutationObserver::kAll);
   }
 
-  ContentList::PopulateSelf(aNeededLength, aExpectedElementsIfDirty);
+  ContentList::PopulateSelf(aNeededLength);
 }
 
 void LabelsNodeList::DisconnectFromRoot() {

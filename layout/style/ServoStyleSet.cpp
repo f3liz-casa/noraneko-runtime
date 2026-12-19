@@ -64,6 +64,7 @@
 #include "nsIAnonymousContentCreator.h"
 #include "nsLayoutUtils.h"
 #include "nsPrintfCString.h"
+#include "nsThreadUtils.h"
 #include "nsWindowSizes.h"
 
 namespace mozilla {
@@ -551,8 +552,6 @@ ServoStyleSet::ResolveInheritingAnonymousBoxStyle(PseudoStyleType aType,
 
 already_AddRefed<ComputedStyle>
 ServoStyleSet::ResolveNonInheritingAnonymousBoxStyle(PseudoStyleType aType) {
-  MOZ_ASSERT(aType != PseudoStyleType::MozPageContent,
-             "Use ResolvePageContentStyle for page content");
   MOZ_ASSERT(PseudoStyle::IsNonInheritingAnonBox(aType));
 
   auto type = static_cast<NonInheritingAnonBox>(aType);
@@ -581,25 +580,30 @@ already_AddRefed<ComputedStyle> ServoStyleSet::ResolvePageContentStyle(
   if (aPageName == nsGkAtoms::_empty) {
     aPageName = nullptr;
   }
+  // Inherit from the root element, see
+  // https://drafts.csswg.org/css-page/#page-properties
+  RefPtr<const ComputedStyle> parentStyle;
+  if (Element* root = mDocument->GetRootElement()) {
+    parentStyle = Servo_Element_GetMaybeOutOfDateStyle(root);
+  }
+
   // Only use the cache when we are doing a lookup for page styles without a
-  // page-name or any pseudo classes.
-  const bool useCache = !aPageName && !aPseudo;
-  RefPtr<ComputedStyle>& cache =
-      mNonInheritingComputedStyles[NonInheritingAnonBox::MozPageContent];
-  if (useCache && cache) {
-    RefPtr<ComputedStyle> retval = cache;
-    return retval.forget();
+  // page-name or any pseudo classes, and the root element is already styled.
+  const bool useCache = !aPageName && !aPseudo && parentStyle;
+  if (useCache && mDefaultPageStyleCache) {
+    return do_AddRef(mDefaultPageStyleCache);
   }
 
   UpdateStylistIfNeeded();
 
   RefPtr<ComputedStyle> computedValues =
-      Servo_ComputedValues_GetForPageContent(mRawData.get(), aPageName, aPseudo)
+      Servo_ComputedValues_GetForPageContent(mRawData.get(), parentStyle,
+                                             aPageName, aPseudo)
           .Consume();
   MOZ_ASSERT(computedValues);
 
   if (useCache) {
-    cache = computedValues;
+    mDefaultPageStyleCache = computedValues;
   }
   return computedValues.forget();
 }
@@ -875,6 +879,9 @@ bool ServoStyleSet::StyleDocument(ServoTraversalFlags aFlags) {
   // values once at the begin of a tick. As a result, even if the previous
   // traversal caused, for example, the font-size to change, the SMIL style
   // won't be updated until the next tick anyway.
+  //
+  // CSS rule changes have been handled by the first traversal already.
+  aFlags &= ~ServoTraversalFlags::ForCSSRuleChanges;
   if (GetPresContext()->EffectCompositor()->PreTraverse(aFlags)) {
     DocumentStyleRootIterator iter(mDocument->GetServoRestyleRoot());
     while (Element* root = iter.GetNextStyleRoot()) {
@@ -914,10 +921,8 @@ void ServoStyleSet::StyleNewSubtree(Element* aRoot) {
   // update the styles and clear the animation bits.
   if (GetPresContext()->EffectCompositor()->PreTraverseInSubtree(flags,
                                                                  aRoot)) {
-    postTraversalRequired =
-        Servo_TraverseSubtree(aRoot, mRawData.get(), &snapshots,
-                              ServoTraversalFlags::AnimationOnly |
-                                  ServoTraversalFlags::FinalAnimationTraversal);
+    postTraversalRequired = Servo_TraverseSubtree(
+        aRoot, mRawData.get(), &snapshots, ServoTraversalFlags::Forgetful);
     MOZ_ASSERT(!postTraversalRequired);
   }
 }
@@ -1452,7 +1457,7 @@ void ServoStyleSet::RunPostTraversalTasks() {
 
 ServoStyleRuleMap* ServoStyleSet::StyleRuleMap() {
   if (!mStyleRuleMap) {
-    mStyleRuleMap = MakeUnique<ServoStyleRuleMap>();
+    mStyleRuleMap = std::make_unique<ServoStyleRuleMap>();
   }
   mStyleRuleMap->EnsureTable(*this);
   return mStyleRuleMap.get();

@@ -49,7 +49,7 @@ class PDFViewerTest : BaseTest() {
         // The applinks "Stay in Firefox" prompt only appears when the device has an external PDF handler,
         // so click it only if present (legacy clicked it unconditionally).
         on.browserPage.mozClickIfPresent(BrowserPageSelectors.STAY_IN_FIREFOX_PROMPT_BUTTON, timeout = waitingTime)
-        on.browserPage.mozClick(BrowserPageSelectors.PDF_DOWNLOAD_BUTTON)
+        on.browserPage.clickDownloadPDFButton()
         on.downloads
             .mozVerify(DownloadsSelectors.DOWNLOAD_COMPLETE_SNACKBAR, timeout = waitingTimeLong)
             .mozVerify(DownloadsSelectors.DOWNLOAD_SNACK_BAR_OPEN_ACTION_LABEL)

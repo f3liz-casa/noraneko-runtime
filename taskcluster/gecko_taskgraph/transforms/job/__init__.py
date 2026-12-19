@@ -16,7 +16,11 @@ from typing import Optional as TOptional
 
 import mozpack.path as mozpath
 from taskgraph.transforms.base import TransformSequence
-from taskgraph.transforms.run import rewrite_when_to_optimization
+from taskgraph.transforms.run import (
+    SecretsEntrySchema,
+    rewrite_when_to_optimization,
+    use_secrets,
+)
 from taskgraph.util import json
 from taskgraph.util.copy import deepcopy
 from taskgraph.util.python_path import import_sibling_modules
@@ -24,6 +28,7 @@ from taskgraph.util.schema import LegacySchema, Schema, validate_schema
 from taskgraph.util.taskcluster import get_artifact_prefix
 
 from gecko_taskgraph.transforms.cached_tasks import order_tasks
+from gecko_taskgraph.transforms.job.common import add_gradle
 from gecko_taskgraph.transforms.task import (
     TaskDescriptionSchema,
 )
@@ -113,6 +118,8 @@ class JobDescriptionSchema(Schema, kw_only=True):
     use_python: TOptional[Union[Literal["system", "default"], str]] = None
     # Fetch uv binary and add it to PATH
     use_uv: TOptional[bool] = None
+    use_gradle: TOptional[Literal["offline", "online"]] = None
+    use_gradle_cache: TOptional[bool] = None
     priority: TOptional[TaskDescriptionSchema.__annotations__["priority"]] = None  # type: ignore
     # The "when" section contains descriptions of the circumstances under which
     # this task should be included in the task graph.  This will be converted
@@ -122,6 +129,8 @@ class JobDescriptionSchema(Schema, kw_only=True):
     when: TOptional[WhenSchema] = None
     # A list of artifacts to install from 'fetch' tasks.
     fetches: TOptional[dict[str, list[Union[str, FetchArtifactSchema]]]] = None
+    # A list of secrets for run-task to fetch before running the job.
+    secrets: TOptional[list[SecretsEntrySchema]] = None
     # A description of how to run this job.
     run: JobRunSchema
     worker_type: TaskDescriptionSchema.__annotations__["worker_type"]  # noqa: F821
@@ -171,6 +180,9 @@ def set_label(config, jobs):
         yield job
 
 
+transforms.add(use_secrets)
+
+
 @transforms.add
 def make_task_description(config, jobs):
     """Given a build description, create a task description"""
@@ -182,7 +194,9 @@ def make_task_description(config, jobs):
         if job["worker"]["implementation"] == "docker-worker":
             job["run"].setdefault("workdir", "/builds/worker")
 
+        use_gradle = job.pop("use-gradle", None)
         taskdesc = deepcopy(job)
+        taskdesc.pop("use-gradle-cache", None)
 
         # fill in some empty defaults to make run implementations easier
         taskdesc.setdefault("attributes", {})
@@ -198,6 +212,8 @@ def make_task_description(config, jobs):
         configure_taskdesc_for_run(
             config, job, taskdesc, job["worker"]["implementation"]
         )
+        if use_gradle:
+            add_gradle(config, job, taskdesc, use_gradle)
         del taskdesc["run"]
 
         # yield only the task description, discarding the job description

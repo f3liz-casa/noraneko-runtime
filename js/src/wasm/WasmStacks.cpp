@@ -756,6 +756,11 @@ void ContStack::traceSuspended(JSTracer* trc, JSObject* src) {
     }
     ++iter;
   }
+
+  // Keep the initial function's instance alive, as TraceJitFrames does when
+  // crossing the base frame of a running stack.
+  TraceInstanceEdge(trc, baseFrame()->calleeInstance(),
+                    "cont base frame instance");
 }
 
 void ContStack::updateSuspendedForMovingGC(Nursery& nursery) {
@@ -1358,7 +1363,7 @@ void EmitFindHandler(MacroAssembler& masm, Register instance, Register tag,
 
   Label isNotNull1;
   masm.branchTestPtr(Assembler::NonZero, scratch1, scratch1, &isNotNull1);
-  masm.breakpoint();
+  masm.crash();
   masm.bind(&isNotNull1);
 
   // Linear search over linked-list of wasm::Handlers to find the matching

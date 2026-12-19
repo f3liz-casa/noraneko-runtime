@@ -129,6 +129,11 @@
   -->
   <string name="preference_search_summary">Установка по умолчанию, автодополнение</string>
   <!--
+    Preference summary for settings related to accessibility for web content,
+    including display font size and page zoom level.
+  -->
+  <string name="preference_accessibility_summary">Размер шрифта, масштаб</string>
+  <!--
     Preference category description for settings screen for settings related to Mozilla
 
     About the app and help are links that are inside this menu
@@ -306,6 +311,8 @@
   <string name="search_add_error_duplicate_name">Установленная поисковая система уже использует это имя.</string>
   <string name="search_add_error_empty_search">Введите поисковую строку</string>
   <string name="search_add_error_format">Убедитесь, что поисковая строка соответствует формату примера</string>
+  <!-- Preference category for Accessibility settings -->
+  <string name="preference_category_accessibility">Поддержка доступности</string>
   <!--
     Content description (not visible, for screen readers etc.): Clicking on the website overlay
     while in typing mode will dismiss and go back to the browser. This text will be read when the
@@ -382,14 +389,6 @@
   <string name="onboarding_second_screen_default_browser_button_text">Установить браузером по умолчанию</string>
   <!-- New Onboarding flow second screen skip onboarding button label -->
   <string name="onboarding_second_screen_skip_button_text">Пропустить</string>
-  <!-- First run tour (Default browser): Title -->
-  <string name="firstrun_defaultbrowser_title">Усильте свою приватность</string>
-  <!-- First run tour (Search): Title -->
-  <string name="firstrun_search_title">Ваш поиск, Ваш Интернет</string>
-  <!-- First run tour (Shortcut): Title -->
-  <string name="firstrun_shortcut_title">Добавьте ярлыки на домашний экран</string>
-  <!-- First run tour (Privacy): Title -->
-  <string name="firstrun_privacy_title">Сделайте приватность своей привычкой</string>
   <!-- Label of the action that will add the current website to the home screen (shown in the confirmation dialog). -->
   <string name="dialog_addtohomescreen_action_add">Добавить</string>
   <!-- Label of the action that will close the dialog and not add anything to the home screen (shown in the confirmation dialog). -->
@@ -427,13 +426,6 @@
   <!--
     Text shown in Security Information Popup
 
-    %1$s will be replaced with the organization for which the certificate
-    used by the site was issued. For example, the certificate in use by
-    the site https://eidas.ec.europa.eu/ was issued to "The European
-    Commission".
-  -->
-  <string name="qualified_identity">Сертификат выдан %1$s</string>
-  <!--
     The European Union eIDAS Regulation specifies a type of certificate
     called a "qualified website authentication certificate" (QWAC) and
     requires that browsers identify and indicate such certificates. This
@@ -441,6 +433,18 @@
     indicates that the website uses a QWAC.
   -->
   <string name="qualified_text">Квалифицировано, как указано в Регламенте (EU) 2024/1183.</string>
+  <!-- Link in the header of the tracking protection panel when the site is secure. Tapping it opens a page showing the website's certificate details. -->
+  <string name="connection_details_secure_connection_link">Защищённое соединение</string>
+  <!-- Action description (not visible, for screen readers etc.) for the “Secure connection” link in the tracking protection panel header, which opens a page showing the website's certificate details. Screen readers announce it after “Double tap to” -->
+  <string name="connection_details_view_certificate_details">просмотр информации о сертификате</string>
+  <!-- Title of the section that contains the website's certificate information (issued to, verified by, etc.) as verified by the browser (thus guaranteeing the HTTPS connection is secure) -->
+  <string name="certificate_details_secure_connection_title">Защищённое соединение</string>
+  <!-- Label for the organization, locality and country the website's certificate was issued to -->
+  <string name="certificate_details_issued_to_label">Сертификат выдан:</string>
+  <!-- Label for the name of the certificate authority that verified and issued the website's certificate -->
+  <string name="certificate_details_verified_by_label">Подтверждено:</string>
+  <!-- Content description (not visible, for screen readers etc.) for the EU trust mark logo, shown when the website's certificate is a Qualified Website Authentication Certificate (QWAC) as specified in EU Regulation 2024/1183 -->
+  <string name="certificate_details_eu_trust_mark_content_description">Знак доверия ЕС</string>
   <string name="preference_autocomplete_duplicate_url_error">URL уже существует</string>
   <!-- Label for the Find in page button -->
   <string name="find_in_page">Найти на странице</string>
@@ -535,8 +539,6 @@
   <string name="preference_exceptions_menu_remove">Удалить</string>
   <!-- Button to remove all websites from the exception list -->
   <string name="preference_exceptions_remove_all_button_label">Удалить все веб-сайты</string>
-  <!-- Title for Preference screen for cookie blocking for exceptions tracking protection -->
-  <string name="preference_block_cookies_title">Блокировать куки</string>
   <!-- Headline for the tab crash report screen -->
   <string name="tab_crash_report_headline">Извините. С этой вкладкой возникли проблемы.</string>
   <!-- Subtitle for the tab crash report screen -->

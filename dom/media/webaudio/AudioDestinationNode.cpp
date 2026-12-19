@@ -241,8 +241,7 @@ class DestinationNodeEngine final : public AudioNodeEngine {
     // Keep processing to track track time, which is used for all timelines
     // associated with the same AudioContext.  If there are no other engines
     // for the AudioContext, then this could return false to suspend the
-    // track, but the track is blocked anyway through
-    // AudioDestinationNode::SetIsOnlyNodeForContext().
+    // track.
     return true;
   }
 
@@ -456,12 +455,18 @@ const AudioNodeTrack::Flags kTrackFlags =
 
 AudioDestinationNode::AudioDestinationNode(AudioContext* aContext,
                                            bool aIsOffline,
+                                           bool aAllowedToStart,
                                            uint32_t aNumberOfChannels,
                                            uint32_t aLength)
     : AudioNode(aContext, aNumberOfChannels, ChannelCountMode::Explicit,
                 ChannelInterpretation::Speakers),
       mFramesToProduce(aLength),
-      mIsOffline(aIsOffline) {
+      mIsOffline(aIsOffline),
+      mWatchManager(this, AbstractThread::MainThread()),
+      mTrackEnded(AbstractThread::MainThread(), false,
+                  "AudioDestinationNode::mTrackEnded"),
+      mTrackCurrentTime(AbstractThread::MainThread(), 0,
+                        "AudioDestinationNode::mTrackCurrentTime") {
   if (aIsOffline) {
     // The track is created on demand to avoid creating a graph thread that
     // may not be used.
@@ -470,13 +475,21 @@ AudioDestinationNode::AudioDestinationNode(AudioContext* aContext,
 
   // GetParentObject can return nullptr here. This will end up creating another
   // MediaTrackGraph
+  //
+  // A context that is not allowed to start keeps its destination track
+  // suspended until it is resumed, so an AudioCallbackDriver would have
+  // nothing to render. Starting with a SystemClockDriver avoids opening the
+  // audio output device for nothing; CheckDriver() switches to an
+  // AudioCallbackDriver when the context is resumed.
   MediaTrackGraph* graph = MediaTrackGraph::GetInstance(
-      MediaTrackGraph::AUDIO_THREAD_DRIVER, aContext->GetOwnerWindow(),
-      aContext->SampleRate(), MediaTrackGraph::DEFAULT_OUTPUT_DEVICE);
+      aAllowedToStart ? MediaTrackGraph::AUDIO_THREAD_DRIVER
+                      : MediaTrackGraph::SYSTEM_THREAD_DRIVER,
+      aContext->GetOwnerWindow(), aContext->SampleRate(),
+      MediaTrackGraph::DEFAULT_OUTPUT_DEVICE);
   AudioNodeEngine* engine = new DestinationNodeEngine(this);
 
   mTrack = AudioNodeTrack::Create(aContext, engine, kTrackFlags, graph);
-  mTrack->AddMainThreadListener(this);
+  mTrackCurrentTime.Connect(&mTrack->CanonicalCurrentTime());
   // null key is fine: only one output per mTrack
   mTrack->AddAudioOutput(nullptr, nullptr);
 }
@@ -565,7 +578,9 @@ AudioNodeTrack* AudioDestinationNode::Track() {
   AudioNodeEngine* engine = new OfflineDestinationNodeEngine(this);
 
   mTrack = AudioNodeTrack::Create(context, engine, kTrackFlags, graph);
-  mTrack->AddMainThreadListener(this);
+  mTrackCurrentTime.Connect(&mTrack->CanonicalCurrentTime());
+  mTrackEnded.Connect(&mTrack->CanonicalEnded());
+  mWatchManager.Watch(mTrackEnded, &AudioDestinationNode::OnTrackEnded);
 
   return mTrack;
 }
@@ -588,19 +603,19 @@ void AudioDestinationNode::DestroyMediaTrack() {
 
   Context()->ShutdownWorklet();
 
-  mTrack->RemoveMainThreadListener(this);
+  mWatchManager.Shutdown();
+  mTrackEnded.DisconnectIfConnected();
+  mTrackCurrentTime.DisconnectIfConnected();
   AudioNode::DestroyMediaTrack();
 }
 
-void AudioDestinationNode::NotifyMainThreadTrackEnded() {
+void AudioDestinationNode::OnTrackEnded() {
   MOZ_ASSERT(NS_IsMainThread());
-  MOZ_ASSERT(mTrack->IsEnded());
-
-  if (mIsOffline) {
-    AbstractThread::MainThread()->Dispatch(NewRunnableMethod(
-        "dom::AudioDestinationNode::FireOfflineCompletionEvent", this,
-        &AudioDestinationNode::FireOfflineCompletionEvent));
-  }
+  MOZ_ASSERT(mIsOffline);
+  MOZ_ASSERT(mTrackEnded);
+  AbstractThread::MainThread()->Dispatch(NewRunnableMethod(
+      "dom::AudioDestinationNode::FireOfflineCompletionEvent", this,
+      &AudioDestinationNode::FireOfflineCompletionEvent));
 }
 
 void AudioDestinationNode::FireOfflineCompletionEvent() {

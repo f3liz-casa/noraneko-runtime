@@ -38,16 +38,14 @@ class ShareMenuItemProvider(
     private val target: MenuTarget,
     private val shareUseCases: ShareUseCases,
 ) : MenuItemProvider {
-    override val itemFlow: StateFlow<MenuItem?> =
-        MutableStateFlow(
-            StandardMenuItem(
-                title = MenuItemTitle(Text.Resource(R.string.browser_menu_share)),
-                icon = MenuItemIconRes(iconsR.drawable.mozac_ic_share_android_24),
-                onClickEvent = MenuAction.Navigate.Share,
-            )
-        )
+    override val itemsFlow: StateFlow<List<MenuItem>> =
+        if (target == MenuTarget.CustomizeMenu) {
+            MutableStateFlow(listOf(DEFAULT_MENU_ITEM))
+        } else {
+            MutableStateFlow(listOf(DEFAULT_MENU_ITEM.copy(onClickEvent = MenuAction.Navigate.Share)))
+        }
 
-    override fun handles(event: MenuEvent) = event == MenuAction.Navigate.Share
+    override fun handles(event: MenuEvent) = target != MenuTarget.Preview && (event == MenuAction.Navigate.Share)
 
     /**
      * The page is shared through the system share sheet when possible, with the menu closed afterwards. Otherwise the
@@ -80,5 +78,13 @@ class ShareMenuItemProvider(
         )
 
         shareScreen?.let { menu.navigate(it) } ?: menu.dismiss()
+    }
+
+    companion object {
+        private val DEFAULT_MENU_ITEM =
+            StandardMenuItem(
+                title = MenuItemTitle(Text.Resource(R.string.browser_menu_share)),
+                icon = MenuItemIconRes(iconsR.drawable.mozac_ic_share_android_24),
+            )
     }
 }

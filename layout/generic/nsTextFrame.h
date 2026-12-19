@@ -38,7 +38,7 @@ class CharacterDataBuffer;
 /**
  * Helper for CSS text-autospace, used by nsTextFrame::PropertyProvider.
  */
-class MOZ_STACK_CLASS TextAutospace final {
+class TextAutospace final {
  public:
   enum class CharClass : uint8_t {
     Other,
@@ -925,6 +925,11 @@ class nsTextFrame : public nsIFrame {
 
  protected:
   PropertyFlags mPropertyFlags = PropertyFlags(0);
+
+  // Set in CharacterDataChanged() to skip redundant reflow requests when the
+  // character data changes multiple times between reflows. Implies that
+  // NS_FRAME_IS_DIRTY is also set.
+  bool mReflowRequestedForCharDataChange = false;
 
   /**
    * Return true if the frame is part of a Selection.

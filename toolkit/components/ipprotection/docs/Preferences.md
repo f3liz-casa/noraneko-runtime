@@ -27,7 +27,7 @@ know what you are doing.
 
 : Feature flag enabling the site exceptions capability.
 
-`browser.ipProtection.features.siteInclusions` (boolean, default: `false`)
+`browser.ipProtection.features.siteInclusions` (boolean, default: `true`)
 
 : Feature flag enabling the site inclusions capability.
 
@@ -149,6 +149,11 @@ know what you are doing.
 
 : A country code of the currently selected VPN egress location,
   or a empty string for the default location.
+
+`browser.ipProtection.locationUnlockMessageDismissed` (boolean, default: `false`)
+
+: Tracks whether the message confirming the extra locations (given when Firefox becomes
+  the default browser) has been dismissed.
 
 `browser.ipProtection.egressLocationEnabled` (boolean, default: `false`)
 

@@ -47,12 +47,13 @@ class FeatureSettingsHelperDelegate : FeatureSettingsHelper {
             tabManagerOpeningAnimationEnabled = settings.tabManagerOpeningAnimationEnabled,
             hasSeenShakeToSummarizeToolbarCfr = settings.shakeToSummarizeToolbarCfrShown,
             shakeToSummarizeFeatureFlagEnabled = settings.shakeToSummarizeFeatureFlagEnabled,
-            isPrivateModeAndStoriesEntryPointEnabled = settings.privateModeAndStoriesEntryPointEnabled,
             shouldUseExpandedToolbar = settings.shouldUseExpandedToolbar,
             isTabStripEnabled = settings.isTabStripEnabled,
             nativeShareSheetEnabled = settings.nativeShareSheetEnabled,
             showVoiceSearchInDisplayToolbar = settings.showVoiceSearchInDisplayToolbar,
             isHomepageTrendingRecentSearchEnabled = settings.enableHomepageTrendingRecentSearch,
+            isCollectionsToTabGroupsMigrationEnabled = settings.migrateCollectionsToTabGroupsEnabled,
+            isCollectionsUiHidden = settings.hideCollectionsUi,
             isGoogleLensIntegrationEnabled = settings.googleLensIntegrationEnabled,
             isGoogleLensIntegrationUserEnabled = settings.googleLensIntegrationUserEnabled,
             isFxSuggestEnabled = settings.enableFxSuggest,
@@ -82,14 +83,15 @@ class FeatureSettingsHelperDelegate : FeatureSettingsHelper {
     override var tabManagerOpeningAnimationEnabled: Boolean by updatedFeatureFlags::tabManagerOpeningAnimationEnabled
     override var hasSeenShakeToSummarizeToolbarCfr: Boolean by updatedFeatureFlags::hasSeenShakeToSummarizeToolbarCfr
     override var shakeToSummarizeFeatureFlagEnabled: Boolean by updatedFeatureFlags::shakeToSummarizeFeatureFlagEnabled
-    override var isPrivateModeAndStoriesEntryPointEnabled: Boolean by
-        updatedFeatureFlags::isPrivateModeAndStoriesEntryPointEnabled
     override var shouldUseExpandedToolbar: Boolean by updatedFeatureFlags::shouldUseExpandedToolbar
     override var isTabStripEnabled: Boolean by updatedFeatureFlags::isTabStripEnabled
     override var nativeShareSheetEnabled: Boolean by updatedFeatureFlags::nativeShareSheetEnabled
     override var showVoiceSearchInDisplayToolbar: Boolean by updatedFeatureFlags::showVoiceSearchInDisplayToolbar
     override var isHomepageTrendingRecentSearchEnabled: Boolean by
         updatedFeatureFlags::isHomepageTrendingRecentSearchEnabled
+    override var isCollectionsToTabGroupsMigrationEnabled: Boolean by
+        updatedFeatureFlags::isCollectionsToTabGroupsMigrationEnabled
+    override var isCollectionsUiHidden: Boolean by updatedFeatureFlags::isCollectionsUiHidden
     override var isGoogleLensIntegrationEnabled: Boolean by updatedFeatureFlags::isGoogleLensIntegrationEnabled
     override var isGoogleLensIntegrationUserEnabled: Boolean by updatedFeatureFlags::isGoogleLensIntegrationUserEnabled
     override var isFxSuggestEnabled: Boolean by updatedFeatureFlags::isFxSuggestEnabled
@@ -130,12 +132,13 @@ class FeatureSettingsHelperDelegate : FeatureSettingsHelper {
         settings.tabManagerOpeningAnimationEnabled = featureFlags.tabManagerOpeningAnimationEnabled
         settings.shakeToSummarizeToolbarCfrShown = featureFlags.hasSeenShakeToSummarizeToolbarCfr
         settings.shakeToSummarizeFeatureFlagEnabled = featureFlags.shakeToSummarizeFeatureFlagEnabled
-        settings.privateModeAndStoriesEntryPointEnabled = featureFlags.isPrivateModeAndStoriesEntryPointEnabled
         settings.shouldUseExpandedToolbar = featureFlags.shouldUseExpandedToolbar
         settings.isTabStripEnabled = featureFlags.isTabStripEnabled
         settings.nativeShareSheetEnabled = featureFlags.nativeShareSheetEnabled
         settings.showVoiceSearchInDisplayToolbar = featureFlags.showVoiceSearchInDisplayToolbar
         settings.enableHomepageTrendingRecentSearch = featureFlags.isHomepageTrendingRecentSearchEnabled
+        settings.migrateCollectionsToTabGroupsEnabled = featureFlags.isCollectionsToTabGroupsMigrationEnabled
+        settings.hideCollectionsUi = featureFlags.isCollectionsUiHidden
         settings.showAddressBarInFocusMode = featureFlags.showAddressBarInFocusMode
         settings.crashReportChoice = featureFlags.crashReportOption.label
         settings.googleLensIntegrationEnabled = featureFlags.isGoogleLensIntegrationEnabled
@@ -164,12 +167,13 @@ private data class FeatureFlags(
     var tabManagerOpeningAnimationEnabled: Boolean,
     var hasSeenShakeToSummarizeToolbarCfr: Boolean,
     var shakeToSummarizeFeatureFlagEnabled: Boolean,
-    var isPrivateModeAndStoriesEntryPointEnabled: Boolean,
     var shouldUseExpandedToolbar: Boolean,
     var isTabStripEnabled: Boolean,
     var nativeShareSheetEnabled: Boolean,
     var showVoiceSearchInDisplayToolbar: Boolean,
     var isHomepageTrendingRecentSearchEnabled: Boolean,
+    var isCollectionsToTabGroupsMigrationEnabled: Boolean,
+    var isCollectionsUiHidden: Boolean,
     var showAddressBarInFocusMode: Boolean,
     var crashReportOption: CrashReportOption,
     var isGoogleLensIntegrationEnabled: Boolean,

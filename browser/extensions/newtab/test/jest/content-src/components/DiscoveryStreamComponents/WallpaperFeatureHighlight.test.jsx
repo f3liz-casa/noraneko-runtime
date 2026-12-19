@@ -147,124 +147,6 @@ describe("<WallpaperFeatureHighlight>", () => {
     );
   });
 
-  it("renders the World Cup variant when messageType is WorldCupWallpaperHighlight", () => {
-    const state = {
-      ...INITIAL_STATE,
-      Prefs: {
-        ...INITIAL_STATE.Prefs,
-        values: {
-          ...INITIAL_STATE.Prefs.values,
-          "nova.enabled": true,
-        },
-      },
-      Messages: {
-        ...INITIAL_STATE.Messages,
-        messageData: {
-          content: {
-            feature: "WALLPAPER",
-            messageType: "WorldCupWallpaperHighlight",
-          },
-        },
-      },
-    };
-    const { container } = render(
-      <WrapWithProvider state={state}>
-        <WallpaperFeatureHighlight
-          dispatch={jest.fn()}
-          handleDismiss={jest.fn()}
-          handleClick={jest.fn()}
-          handleBlock={jest.fn()}
-        />
-      </WrapWithProvider>
-    );
-    expect(
-      container.querySelector(".wallpaper-feature-highlight.world-cup-variant")
-    ).toBeInTheDocument();
-    expect(container.querySelector(".title").getAttribute("data-l10n-id")).toBe(
-      "newtab-sports-widget-message-wallpapers-title"
-    );
-    expect(
-      container.querySelector(".subtitle").getAttribute("data-l10n-id")
-    ).toBe("newtab-sports-widget-message-wallpapers-body");
-    expect(
-      container.querySelector('source[media="(prefers-color-scheme: light)"]')
-        .srcset
-    ).toContain("wallpaper-callout.png");
-  });
-
-  it("renders the semi-finals copy when messageType is WorldCupSemiFinalWallpaperHighlight", () => {
-    const state = {
-      ...INITIAL_STATE,
-      Prefs: {
-        ...INITIAL_STATE.Prefs,
-        values: {
-          ...INITIAL_STATE.Prefs.values,
-          "nova.enabled": true,
-        },
-      },
-      Messages: {
-        ...INITIAL_STATE.Messages,
-        messageData: {
-          content: {
-            feature: "WALLPAPER",
-            messageType: "WorldCupSemiFinalWallpaperHighlight",
-          },
-        },
-      },
-    };
-    const { container } = render(
-      <WrapWithProvider state={state}>
-        <WallpaperFeatureHighlight
-          dispatch={jest.fn()}
-          handleDismiss={jest.fn()}
-          handleClick={jest.fn()}
-          handleBlock={jest.fn()}
-        />
-      </WrapWithProvider>
-    );
-    expect(
-      container.querySelector(".wallpaper-feature-highlight.world-cup-variant")
-    ).toBeInTheDocument();
-    expect(container.querySelector(".title").getAttribute("data-l10n-id")).toBe(
-      "newtab-sports-widget-message-wallpapers-semifinals-title"
-    );
-    expect(
-      container.querySelector(".subtitle").getAttribute("data-l10n-id")
-    ).toBe("newtab-sports-widget-message-wallpapers-semifinals-body");
-    expect(
-      container.querySelector('source[media="(prefers-color-scheme: light)"]')
-        .srcset
-    ).toContain("wallpaper-callout.png");
-  });
-
-  it("does not apply the World Cup variant outside Nova mode", () => {
-    const state = {
-      ...INITIAL_STATE,
-      Messages: {
-        ...INITIAL_STATE.Messages,
-        messageData: {
-          content: {
-            feature: "WALLPAPER",
-            messageType: "WorldCupWallpaperHighlight",
-          },
-        },
-      },
-    };
-    const { container } = render(
-      <WrapWithProvider state={state}>
-        <WallpaperFeatureHighlight
-          dispatch={jest.fn()}
-          handleDismiss={jest.fn()}
-          handleClick={jest.fn()}
-          handleBlock={jest.fn()}
-        />
-      </WrapWithProvider>
-    );
-    expect(
-      container.querySelector(".wallpaper-feature-highlight.world-cup-variant")
-    ).not.toBeInTheDocument();
-  });
-
   it("deep-links the CTA into the Firefox wallpaper category", () => {
     const dispatch = jest.fn();
     const state = {
@@ -281,7 +163,7 @@ describe("<WallpaperFeatureHighlight>", () => {
         messageData: {
           content: {
             feature: "WALLPAPER",
-            messageType: "WorldCupSemiFinalWallpaperHighlight",
+            messageType: "CustomWallpaperHighlight",
           },
         },
       },
@@ -299,7 +181,10 @@ describe("<WallpaperFeatureHighlight>", () => {
     fireEvent.click(container.querySelector(".button-wrapper moz-button"));
     expect(dispatch).toHaveBeenCalledWith({
       type: at.SHOW_PERSONALIZE,
-      data: { wallpaperCategory: "firefox" },
+      data: {
+        source: "wallpaper_feature_highlight",
+        wallpaperCategory: "firefox",
+      },
     });
   });
 
@@ -319,7 +204,7 @@ describe("<WallpaperFeatureHighlight>", () => {
         messageData: {
           content: {
             feature: "WALLPAPER",
-            messageType: "WorldCupWallpaperHighlight",
+            messageType: "CustomWallpaperHighlight",
             wallpaperCategory: "celestial",
           },
         },
@@ -338,7 +223,10 @@ describe("<WallpaperFeatureHighlight>", () => {
     fireEvent.click(container.querySelector(".button-wrapper moz-button"));
     expect(dispatch).toHaveBeenCalledWith({
       type: at.SHOW_PERSONALIZE,
-      data: { wallpaperCategory: "celestial" },
+      data: {
+        source: "wallpaper_feature_highlight",
+        wallpaperCategory: "celestial",
+      },
     });
   });
 
@@ -358,7 +246,7 @@ describe("<WallpaperFeatureHighlight>", () => {
         messageData: {
           content: {
             feature: "WALLPAPER",
-            messageType: "WorldCupWallpaperHighlight",
+            messageType: "CustomWallpaperHighlight",
             wallpaperCategory: null,
           },
         },
@@ -377,7 +265,7 @@ describe("<WallpaperFeatureHighlight>", () => {
     fireEvent.click(container.querySelector(".button-wrapper moz-button"));
     expect(dispatch).toHaveBeenCalledWith({
       type: at.SHOW_PERSONALIZE,
-      data: { wallpaperCategory: null },
+      data: { source: "wallpaper_feature_highlight", wallpaperCategory: null },
     });
   });
 
@@ -397,7 +285,7 @@ describe("<WallpaperFeatureHighlight>", () => {
         messageData: {
           content: {
             feature: "WALLPAPER",
-            messageType: "WorldCupWallpaperHighlight",
+            messageType: "CustomWallpaperHighlight",
             wallpaperCategory: "not-a-real-category",
           },
         },
@@ -416,7 +304,7 @@ describe("<WallpaperFeatureHighlight>", () => {
     fireEvent.click(container.querySelector(".button-wrapper moz-button"));
     expect(dispatch).toHaveBeenCalledWith({
       type: at.SHOW_PERSONALIZE,
-      data: { wallpaperCategory: null },
+      data: { source: "wallpaper_feature_highlight", wallpaperCategory: null },
     });
   });
 
@@ -436,7 +324,7 @@ describe("<WallpaperFeatureHighlight>", () => {
         messageData: {
           content: {
             feature: "WALLPAPER",
-            messageType: "WorldCupWallpaperHighlight",
+            messageType: "CustomWallpaperHighlight",
             wallpaperCategory: "custom-wallpaper",
           },
         },
@@ -455,7 +343,7 @@ describe("<WallpaperFeatureHighlight>", () => {
     fireEvent.click(container.querySelector(".button-wrapper moz-button"));
     expect(dispatch).toHaveBeenCalledWith({
       type: at.SHOW_PERSONALIZE,
-      data: { wallpaperCategory: null },
+      data: { source: "wallpaper_feature_highlight", wallpaperCategory: null },
     });
   });
 });

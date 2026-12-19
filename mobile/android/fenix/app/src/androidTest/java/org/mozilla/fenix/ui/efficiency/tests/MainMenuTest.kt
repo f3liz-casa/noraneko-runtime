@@ -21,6 +21,7 @@ import org.mozilla.fenix.helpers.TestAssetHelper.articleSummaryAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.firstForeignWebPageAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.getGenericAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.pdfFormAsset
+import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.navigation.NavigationOptions
 import org.mozilla.fenix.ui.efficiency.selectors.AddToHomeScreenSelectors
@@ -350,7 +351,7 @@ class MainMenuTest : BaseTest() {
             .mozClickIfPresent(AddToHomeScreenSelectors.ADD_DIALOG_BUTTON)
             .mozClick(AddToHomeScreenSelectors.SYSTEM_PROMPT_ADD_TO_HOME_SCREEN_BUTTON)
             .mozClickIfPresent(AddToHomeScreenSelectors.HOME_SCREEN_SHORTCUT(testPage.title))
-        on.browserPage.navigateToPage().verifyPageContent(testPage.content)
+        on.browserPage.verifyPageContent(testPage.content)
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080118
@@ -455,7 +456,7 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.TRY_RECOMMENDED_EXTENSION_BUTTON)
-            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_UIAUTOMATOR)
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
             .mozVerifyElementsByGroup(MainMenuSelectors.Group.EXPANDED_EXTENSIONS_MENU_ITEMS)
     }
 
@@ -470,9 +471,9 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.TRY_RECOMMENDED_EXTENSION_BUTTON)
-            .mozClick(MainMenuSelectors.EXTENSIONS_CHEVRON)
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
             .mozVerifyElementsByGroup(MainMenuSelectors.Group.EXPANDED_EXTENSIONS_MENU_ITEMS)
-            .mozClick(MainMenuSelectors.EXTENSIONS_CHEVRON)
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
             .mozVerifyElementAbsent(MainMenuSelectors.DISCOVER_MORE_EXTENSIONS_BUTTON)
         // Parity gap: legacy verifyTheRecommendedAddons asserted three named addons, each with its own
         // "Add <addon>" install button, retrying against a hardcoded candidate list. The port asserts a
@@ -491,8 +492,8 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.TRY_RECOMMENDED_EXTENSION_BUTTON)
-            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_UIAUTOMATOR)
-        val extension = on.mainMenu.installFirstRecommendedExtension()
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
+        val extension = on.mainMenu.installKnownRecommendedExtension()
 
         // Remove it through Manage extensions -> the add-ons manager.
         on.browserPage.navigateToPage(genericURL.url.toString(), forceNavigation = true)
@@ -515,8 +516,8 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.TRY_RECOMMENDED_EXTENSION_BUTTON)
-            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_UIAUTOMATOR)
-        val extension = on.mainMenu.installFirstRecommendedExtension()
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
+        val extension = on.mainMenu.installKnownRecommendedExtension()
 
         // Manage extensions opens the add-ons manager, where the extension is listed under Enabled.
         // Parity: legacy verifyAddonIsInstalled asserted the addon's install (+) button was invisible;
@@ -541,8 +542,8 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.TRY_RECOMMENDED_EXTENSION_BUTTON)
-            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_UIAUTOMATOR)
-        val extension = on.mainMenu.installFirstRecommendedExtension()
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
+        val extension = on.mainMenu.installKnownRecommendedExtension()
 
         // Re-open the Extensions submenu: the collapsed Extensions row now advertises the installed
         // extension, the extension is listed in the submenu, and "Discover more" has been replaced by
@@ -550,7 +551,7 @@ class MainMenuTest : BaseTest() {
         on.browserPage.navigateToPage(genericURL.url.toString(), forceNavigation = true)
         on.mainMenu
             .navigateToPage()
-            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_UIAUTOMATOR)
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
             .mozVerify(MainMenuSelectors.EXTENSIONS_BUTTON_WITH_INSTALLED_EXTENSION(extension.menuLabel))
             .mozVerifyElementAbsent(MainMenuSelectors.DISCOVER_MORE_EXTENSIONS_BUTTON)
             .mozVerify(MainMenuSelectors.MANAGE_EXTENSIONS_BUTTON)
@@ -568,8 +569,8 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.TRY_RECOMMENDED_EXTENSION_BUTTON)
-            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_UIAUTOMATOR)
-        val extension = on.mainMenu.installFirstRecommendedExtension()
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON)
+        val extension = on.mainMenu.installKnownRecommendedExtension()
 
         // Open the installed extension's detail from Manage extensions and disable it.
         on.browserPage.navigateToPage(genericURL.url.toString(), forceNavigation = true)
@@ -659,5 +660,26 @@ class MainMenuTest : BaseTest() {
             )
 
         on.home.navigateToPage().mozVerify(HomeSelectors.HOMEPAGE_VIEW)
+    }
+
+    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080157
+    @Critical
+    @Test
+    fun verifyTheExtensionSettingPageAccessedFromTheExtensionsMenuTest() {
+        val genericURL = mockWebServer.getGenericAsset(1)
+        val addonName = "uBlock Origin"
+
+        // Install by name from the add-ons manager, not the random main-menu "recommended" list: uBlock Origin has a
+        // browser-action popup, so clicking its menu entry deterministically opens the settings engine view.
+        on.settingsAddonsManager.navigateToPage().installAddon(addonName)
+        on.home.navigateToPage()
+        on.browserPage
+            .navigateToPage(genericURL.url.toString())
+            .openMainMenu()
+            .mozVerify(MainMenuSelectors.EXTENSIONS_BUTTON_WITH_INSTALLED_EXTENSION(addonName))
+            .mozClick(MainMenuSelectors.EXTENSIONS_BUTTON_WITH_INSTALLED_EXTENSION(addonName))
+            .mozVerify(MainMenuSelectors.INSTALLED_EXTENSION_ITEM(addonName))
+            .mozClick(MainMenuSelectors.INSTALLED_EXTENSION_ITEM(addonName))
+        on.browserPage.mozVerify(BrowserPageSelectors.EXTENSIONS_SETTINGS_ENGINE_VIEW, timeout = waitingTime)
     }
 }

@@ -14,10 +14,10 @@ transforms:
 
 kind-dependencies:
     - toolchain
+    - build-apk
     - signing-apk
 
 task-defaults:
-    run-on-repo-type: [hg]
     attributes:
         build_platform: android
         build-type: debug
@@ -59,7 +59,6 @@ task-defaults:
                 focus: focus-android-all/opt
                 default: ''
     run:
-        clone-with: hg
         using: run-commands
         dummy-secrets:
             - content: "faketoken"
@@ -115,7 +114,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         flank-config: focus/arm64-v8a.yml
         treeherder:
             symbol: focus-debug(ui-test-arm)
@@ -128,9 +127,13 @@ tasks:
                 app-name: focus
         description: 'UI tests on Nightly with firebase'
         dependencies:
+            build-apk: build-apk-focus-nightly-firebase
             signed-apk-debug-apk: signing-apk-focus-nightly-firebase
             signed-apk-android-test: signing-apk-focus-android-test-nightly
         fetches:
+            build-apk:
+                - artifact: mapping.txt
+                  extract: false
             signed-apk-debug-apk:
                 - artifact: target.arm64-v8a.apk
                   extract: false
@@ -138,9 +141,10 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
-        run-on-projects: [autoland-only]
-        flank-config: focus/arm-start-test.yml
+            test-backstop: null
+        run-on-projects: [mozilla-central-only]
+        flank-config: focus/arm-nightly-full.yml
+        mapping: true
         treeherder:
             symbol: focus-nightly(ui-test-arm-nightly)
 
@@ -162,7 +166,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [release]
         flank-config: focus/arm-beta.yml
         treeherder:
@@ -236,7 +240,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         flank-config: fenix/arm64-v8a.yml
         treeherder:
             symbol: fenix-debug(ui-test-arm)
@@ -259,7 +263,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [release]
         flank-config: fenix/arm-beta.yml
         treeherder:
@@ -275,7 +279,7 @@ tasks:
         shipping-product: firefox-android
         shipping-phase: promote
         run-on-projects: []
-        description: TAE UI test suite for Fenix beta release sign-off
+        description: Full test suite for Fenix beta release sign-off
         dependencies:
             signed-apk-debug-apk: signing-apk-fenix-beta-firebase
             signed-apk-android-test: signing-apk-fenix-android-test-beta
@@ -286,7 +290,7 @@ tasks:
             signed-apk-android-test:
                 - artifact: target.noarch.apk
                   extract: false
-        flank-config: fenix/arm-tae-tests.yml
+        flank-config: fenix/arm-signoff-tests.yml
         treeherder:
             symbol: fenix-beta(ui-test-signoff)
 
@@ -300,7 +304,7 @@ tasks:
         shipping-product: firefox-android
         shipping-phase: promote
         run-on-projects: []
-        description: TAE UI test suite for Fenix release sign-off
+        description: Full test suite for Fenix release sign-off
         dependencies:
             signed-apk-debug-apk: signing-apk-fenix-beta-firebase
             signed-apk-android-test: signing-apk-fenix-android-test-beta
@@ -311,7 +315,7 @@ tasks:
             signed-apk-android-test:
                 - artifact: target.noarch.apk
                   extract: false
-        flank-config: fenix/arm-tae-tests.yml
+        flank-config: fenix/arm-signoff-tests.yml
         treeherder:
             symbol: fenix-release(ui-test-signoff)
 
@@ -323,9 +327,13 @@ tasks:
                 app-name: fenix
         description: Test Fenix
         dependencies:
+            build-apk: build-apk-fenix-nightly-firebase
             signed-apk-debug-apk: signing-apk-fenix-nightly-firebase
             signed-apk-android-test: signing-apk-fenix-android-test-nightly
         fetches:
+            build-apk:
+                - artifact: mapping.txt
+                  extract: false
             signed-apk-debug-apk:
                 - artifact: target.arm64-v8a.apk
                   extract: false
@@ -333,9 +341,10 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [mozilla-central-only]
         flank-config: fenix/arm-nightly-full.yml
+        mapping: true
         treeherder:
             symbol: fenix-nightly(ui-test-arm-nightly)
 
@@ -358,7 +367,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         flank-config: fenix/arm-legacy-api-tests.yml
         treeherder:
             symbol: fenix-debug(legacy-arm)
@@ -377,7 +386,7 @@ tasks:
                 - artifact: target.arm64-v8a.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         flank-config: fenix/arm-robo-test.yml
         no-test-apk: true
         treeherder:
@@ -401,7 +410,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [trunk, mozilla-beta, mozilla-release]
         flank-config: fenix/arm-tae-tests.yml
         artifact-type: memory_leaks
@@ -426,7 +435,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [trunk]
         flank-config: fenix/arm-tae-behavior-tests.yml
         treeherder:
@@ -450,7 +459,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [trunk]
         flank-config: fenix/arm-tae-interaction-tests.yml
         treeherder:
@@ -474,7 +483,7 @@ tasks:
                 - artifact: target.noarch.apk
                   extract: false
         optimization:
-            skip-unless-backstop: null
+            test-backstop: null
         run-on-projects: [trunk]
         flank-config: fenix/arm-tae-reachability-tests.yml
         treeherder:

@@ -9,10 +9,6 @@
   --aitab-heading-font-family: "Mozilla Headline";
   --aitab-font-family: -apple-system, "Ubuntu Sans", "Noto Sans", Inter, Roboto, "Helvetica Neue", "Arial Nova", "Nimbus Sans", Arial, sans-serif;
   --smartwindow-panel-item-border-radius: var(--border-radius-xlarge);
-  --smartwindow-border-color: light-dark(
-    var(--color-violet-desaturated-20, var(--color-violet-20)),
-    var(--color-violet-desaturated-50, var(--color-violet-60))
-  );
 
   color: var(--button-text-color);
   font-family: var(--aitab-font-family);
@@ -37,7 +33,6 @@
   /* The pill shape shared by the hero and the rounded block cards. */
   --aitab-hero-radius: 128px;
 
-  --aitab-section-horizontal-padding: 48px;
   --aitab-section-vertical-gap: 56px;
 
   @media (width > 900px) {
@@ -45,7 +40,6 @@
     --aitab-heading-2: 64px;
     --aitab-heading-3: 36px;
 
-    --aitab-section-horizontal-padding: 68px;
     --aitab-section-vertical-gap: 73px;
   }
 }
@@ -148,7 +142,7 @@ p {
 
 section {
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  margin-block: var(--aitab-section-vertical-gap);
+  margin-block-start: var(--aitab-section-vertical-gap);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  padding-inline: var(--aitab-section-horizontal-padding);
+  margin-block-end: var(--aitab-section-margin-block-end, var(--aitab-section-vertical-gap));
 }

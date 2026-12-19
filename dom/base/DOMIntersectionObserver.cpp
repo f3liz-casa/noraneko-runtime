@@ -19,6 +19,7 @@
 #include "mozilla/dom/HTMLIFrameElement.h"
 #include "mozilla/dom/HTMLImageElement.h"
 #include "mozilla/dom/HTMLMediaElement.h"
+#include "nsCCUncollectableMarker.h"
 #include "nsContainerFrame.h"
 #include "nsContentUtils.h"
 #include "nsIFrame.h"
@@ -83,7 +84,25 @@ DOMIntersectionObserver::DOMIntersectionObserver(
     already_AddRefed<nsPIDOMWindowInner> aOwner, dom::IntersectionCallback& aCb)
     : mOwner(aOwner),
       mDocument(mOwner->GetExtantDoc()),
-      mCallback(RefPtr<dom::IntersectionCallback>(&aCb)) {}
+      mCallback(RefPtr<dom::IntersectionCallback>(&aCb)) {
+  NodeOwnedObjectList<DOMIntersectionObserver>::Add(this);
+}
+
+bool DOMIntersectionObserver::HasOwnerInCCGenerationDocument() const {
+  for (const auto& [target, thresholdIndex] : mObservationTargets) {
+    if (nsCCUncollectableMarker::IsInCCGenerationDocument(*target)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void DOMIntersectionObserver::MarkForCC() {
+  if (dom::IntersectionCallback* callback =
+          mCallback.as<RefPtr<dom::IntersectionCallback>>()) {
+    callback->MarkForCC();
+  }
+}
 
 already_AddRefed<DOMIntersectionObserver> DOMIntersectionObserver::Constructor(
     const GlobalObject& aGlobal, dom::IntersectionCallback& aCb,
@@ -266,21 +285,13 @@ void DOMIntersectionObserver::GetThresholds(nsTArray<double>& aRetVal) {
 }
 
 bool DOMIntersectionObserver::Observes(Element& aTarget) const {
-  return mObservationTargetMap.Contains(&aTarget);
+  return mObservationTargets.Has(&aTarget);
 }
 
 // https://w3c.github.io/IntersectionObserver/#observe-target-element
 void DOMIntersectionObserver::Observe(Element& aTarget) {
   // 1. If target is in observer’s internal [[ObservationTargets]] slot, return.
-  bool wasPresent =
-      mObservationTargetMap.WithEntryHandle(&aTarget, [](auto handle) {
-        if (handle.HasEntry()) {
-          return true;
-        }
-        handle.Insert(Uninitialized);
-        return false;
-      });
-  if (wasPresent) {
+  if (mObservationTargets.Has(&aTarget)) {
     return;
   }
 
@@ -296,9 +307,7 @@ void DOMIntersectionObserver::Observe(Element& aTarget) {
     static_cast<DOMIntersectionObserver*>(aObserver)->UnlinkTarget(
         *aTarget->AsElement());
   });
-  mObservationTargets.AppendElement(&aTarget);
-
-  MOZ_ASSERT(mObservationTargets.Length() == mObservationTargetMap.Count());
+  mObservationTargets.Set(&aTarget, Uninitialized);
 
   Connect();
   if (mDocument) {
@@ -313,17 +322,13 @@ void DOMIntersectionObserver::Unobserve(Element& aTarget) {
   // 1. Remove the IntersectionObserverRegistration record whose observer
   // property is equal to this from target’s internal
   // [[RegisteredIntersectionObservers]] slot, if present.
-  if (!mObservationTargetMap.Remove(&aTarget)) {
+  // 2. Remove target from this’s internal [[ObservationTargets]] slot, if
+  // present
+  if (!mObservationTargets.Delete(&aTarget)) {
     return;
   }
 
-  // 2. Remove target from this’s internal [[ObservationTargets]] slot, if
-  // present
-  mObservationTargets.RemoveElement(&aTarget);
-
   aTarget.UnbindObject(this);
-
-  MOZ_ASSERT(mObservationTargets.Length() == mObservationTargetMap.Count());
 
   if (mObservationTargets.IsEmpty()) {
     Disconnect();
@@ -337,8 +342,7 @@ void DOMIntersectionObserver::UnlinkTarget(Element& aTarget) {
   // property is equal to this from target’s internal
   // [[RegisteredIntersectionObservers]] slot.
   // 2. Remove target from this’s internal [[ObservationTargets]] slot.
-  mObservationTargets.RemoveElement(&aTarget);
-  mObservationTargetMap.Remove(&aTarget);
+  mObservationTargets.Delete(&aTarget);
 
   if (mObservationTargets.IsEmpty()) {
     Disconnect();
@@ -364,7 +368,7 @@ void DOMIntersectionObserver::Disconnect() {
 
   mConnected = false;
   // 1. For each target in this’s internal [[ObservationTargets]] slot:
-  for (Element* target : mObservationTargets) {
+  for (const auto& [target, thresholdIndex] : mObservationTargets) {
     // 2. Remove the IntersectionObserverRegistration record whose observer
     // property is equal to this from target’s internal
     // [[RegisteredIntersectionObservers]] slot.
@@ -373,7 +377,6 @@ void DOMIntersectionObserver::Disconnect() {
   }
 
   mObservationTargets.Clear();
-  mObservationTargetMap.Clear();
   if (mDocument) {
     mDocument->RemoveIntersectionObserver(*this);
   }
@@ -531,6 +534,11 @@ static Maybe<nsRect> ComputeTheIntersection(
         }
         target = containerFrame;
       }
+    }
+    // Preserve the popup's own clip, but skip ancestor clips since popups
+    // can extend outside their embedding document's viewport.
+    if (containerFrame->IsMenuPopupFrame()) {
+      break;
     }
     // 3.5 If container is the root element of a browsing context, update
     // container to be the browsing context’s document; otherwise, update
@@ -905,7 +913,8 @@ void DOMIntersectionObserver::Update(Document& aDocument,
 
   // 2. For each target in observer’s internal [[ObservationTargets]] slot,
   // processed in the same order that observe() was called on each target:
-  for (Element* target : mObservationTargets) {
+  mObservationTargets.ForEachLiveEntry([&](auto& aObservation) {
+    auto& [target, previousThresholdIndex] = aObservation;
     // 2.1 - 2.4.
     IntersectionOutput output = Intersect(input, *target);
 
@@ -961,13 +970,8 @@ void DOMIntersectionObserver::Update(Document& aDocument,
     }
 
     // Steps 2.10 - 2.15.
-    bool updated = false;
-    if (auto entry = mObservationTargetMap.Lookup(target)) {
-      updated = entry.Data() != thresholdIndex;
-      entry.Data() = thresholdIndex;
-    } else {
-      MOZ_ASSERT_UNREACHABLE("Target not properly registered?");
-    }
+    const bool updated = previousThresholdIndex != thresholdIndex;
+    previousThresholdIndex = thresholdIndex;
 
     if (updated) {
       // See https://github.com/w3c/IntersectionObserver/issues/432 about
@@ -979,7 +983,7 @@ void DOMIntersectionObserver::Update(Document& aDocument,
           output.mTargetRect, output.mIntersectionRect, thresholdIndex > 0,
           intersectionRatio);
     }
-  }
+  });
 }
 
 void DOMIntersectionObserver::QueueIntersectionObserverEntry(

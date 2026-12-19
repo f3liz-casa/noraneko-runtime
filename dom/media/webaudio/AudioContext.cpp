@@ -186,8 +186,8 @@ AudioContext::AudioContext(nsPIDOMWindowInner* aWindow, bool aIsOffline,
   // Note: AudioDestinationNode needs an AudioContext that must already be
   // bound to the window.
   const bool allowedToStart = media::AutoplayPolicy::IsAllowedToPlay(*this);
-  mDestination =
-      new AudioDestinationNode(this, aIsOffline, aNumberOfChannels, aLength);
+  mDestination = new AudioDestinationNode(this, aIsOffline, allowedToStart,
+                                          aNumberOfChannels, aLength);
   mDestination->Init();
   // If an AudioContext is not allowed to start, we would postpone its state
   // transition from `suspended` to `running` until sites explicitly call
@@ -746,7 +746,7 @@ void AudioContext::ShutdownWorklet() {
 double AudioContext::CurrentTime() {
   mozilla::MediaTrack* track = Destination()->Track();
 
-  double rawTime = track->TrackTimeToSeconds(track->GetCurrentTime());
+  double rawTime = track->TrackTimeToSeconds(Destination()->CurrentTime());
 
   // CurrentTime increments in intervals of 128/sampleRate. If the Timer
   // Precision Reduction is smaller than this interval, the jittered time

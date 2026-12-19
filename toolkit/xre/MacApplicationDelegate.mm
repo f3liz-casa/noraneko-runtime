@@ -75,8 +75,10 @@ enum class LaunchStatus {
 };
 
 static LaunchStatus sLaunchStatus = LaunchStatus::Initial;
+static bool sHasFinishedLaunching = false;
+static bool sShouldActivateAfterLaunch = false;
 
-#ifdef EARLY_BETA_OR_EARLIER
+#ifdef NIGHTLY_BUILD
 static mozilla::TimeStamp sStartupRunLoopStart;
 static uint32_t sStartupRunLoopWakes = 0;
 static double sStartupRunLoopLastWakeMs = 0;
@@ -150,17 +152,27 @@ void EnsureUseCocoaDockAPI() {
   NS_OBJC_END_TRY_IGNORE_BLOCK;
 }
 
-void DisableAppNap() {
+// These defaults have to be registered early during startup, before the OS
+// reads them for the process.
+void RegisterEarlyUserDefaults() {
+  NSMutableDictionary* defaults = [NSMutableDictionary dictionary];
+
   // Prevent the parent process from entering App Nap. macOS does not put our
   // child processes into App Nap and, as a result, when the parent is in
   // App Nap, child processes continue to run normally generating IPC messages
   // for the parent which can end up being queued. This can cause the browser
   // to be unresponsive for a period of time after the App Nap until the parent
-  // process "catches up." NSAppSleepDisabled has to be set early during
-  // startup before the OS reads the value for the process.
-  [[NSUserDefaults standardUserDefaults] registerDefaults:@{
-    @"NSAppSleepDisabled" : @YES,
-  }];
+  // process "catches up."
+  defaults[@"NSAppSleepDisabled"] = @YES;
+
+#ifdef NIGHTLY_BUILD
+  // On macOS 27, AppKit opts the Firefox, Firefox Beta and Developer Edition
+  // bundle identifiers into gesture recognizers that emulate mouse events and
+  // scrolling from touch input. Opt Nightly in as well.
+  defaults[@"NSApplicationRequiresGestureRecognizersFor3rdPartyToolKit"] = @YES;
+#endif
+
+  [[NSUserDefaults standardUserDefaults] registerDefaults:defaults];
 }
 
 void SetupMacApplicationDelegate(bool* gRestartedByOS) {
@@ -215,14 +227,19 @@ void InitializeMacApp() {
     // Spin the event loop so that any URLs the app was launched to open are
     // buffered into StartupURLs(). Observer is released inside the callback.
     CFRunLoopObserverRef observer = CFRunLoopObserverCreate(
-        kCFAllocatorDefault, kCFRunLoopBeforeWaiting, /* repeats = */ false,
+        kCFAllocatorDefault, kCFRunLoopBeforeWaiting, /* repeats = */ true,
         /* order = */ 0,
         [](CFRunLoopObserverRef aObserver, CFRunLoopActivity, void*) {
-          CFRunLoopObserverInvalidate(aObserver);
-          CFRelease(aObserver);
-
           LOG_STARTUP_RUN_LOOP_EVENT("obs:n%u,r%d", EventloopNestingLevel(),
                                      [NSApp isRunning] ? 1 : 0);
+
+          // A native run loop can reach idle before launch finishes.
+          if (!sHasFinishedLaunching) {
+            return;
+          }
+
+          CFRunLoopObserverInvalidate(aObserver);
+          CFRelease(aObserver);
 
           // Stop the inner run loop. We'll call `run` again when the main event
           // loop should start.
@@ -248,7 +265,7 @@ void InitializeMacApp() {
         nullptr);
     CFRunLoopAddObserver(CFRunLoopGetCurrent(), observer,
                          kCFRunLoopCommonModes);
-#ifdef EARLY_BETA_OR_EARLIER
+#ifdef NIGHTLY_BUILD
     sStartupRunLoopStart = mozilla::TimeStamp::Now();
     CFRunLoopObserverRef wakeObserver = CFRunLoopObserverCreate(
         kCFAllocatorDefault, kCFRunLoopAfterWaiting, /* repeats = */ true,
@@ -264,7 +281,7 @@ void InitializeMacApp() {
 #endif
     LOG_STARTUP_RUN_LOOP_EVENT("run");
     [NSApp run];
-#ifdef EARLY_BETA_OR_EARLIER
+#ifdef NIGHTLY_BUILD
     CFRunLoopObserverInvalidate(wakeObserver);
     CFRelease(wakeObserver);
     CrashReporter::UnrecordAnnotation(
@@ -276,6 +293,12 @@ void InitializeMacApp() {
 }
 
 nsTArray<nsCString> TakeStartupURLs() { return std::move(StartupURLs()); }
+
+void ActivateMacAppAfterLaunch() {
+  MOZ_ASSERT(!sHasFinishedLaunching,
+             "Must be requested before AppKit finishes launching");
+  sShouldActivateAfterLaunch = true;
+}
 
 @implementation MacApplicationDelegate
 
@@ -404,11 +427,17 @@ nsTArray<nsCString> TakeStartupURLs() { return std::move(StartupURLs()); }
   NS_OBJC_END_TRY_BLOCK_RETURN(nil);
 }
 
-#ifdef EARLY_BETA_OR_EARLIER
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
+  sHasFinishedLaunching = true;
+  if (sShouldActivateAfterLaunch) {
+    sShouldActivateAfterLaunch = false;
+    ProcessSerialNumber psn;
+    if (::GetCurrentProcess(&psn) == noErr) {
+      ::SetFrontProcess(&psn);
+    }
+  }
   LOG_STARTUP_RUN_LOOP_EVENT("didfinish");
 }
-#endif
 
 - (void)applicationWillFinishLaunching:(NSNotification*)notification {
   LOG_STARTUP_RUN_LOOP_EVENT("willfinish");

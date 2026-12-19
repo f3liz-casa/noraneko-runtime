@@ -24,7 +24,7 @@ const lazy = XPCOMUtils.declareLazy({
   console: () =>
     console.createInstance({
       maxLogLevelPref: "browser.ml.logLevel",
-      prefix: "GeckoMLEngineChild",
+      logModule: "GeckoMLEngineChild",
     }),
   // Prefs:
   CACHE_TIMEOUT_MS: { pref: "browser.ml.modelCacheTimeout" },
@@ -284,7 +284,7 @@ export class MLEngineChild extends JSProcessActorChild {
    * Retrieves a model file and headers by communicating with the parent actor.
    *
    * @param {object} config - The configuration accepted by the parent function.
-   * @returns {Promise<[string, object]>} The file local path and headers
+   * @returns {Promise<[Blob, object]>} The model file and headers
    */
   getModelFile(config) {
     return this.sendQuery("MLEngine:GetModelFile", config);
@@ -305,8 +305,9 @@ export class MLEngineChild extends JSProcessActorChild {
    * @param {string} engineId - The ID of the engine to remove.
    * @param {boolean} shutDownIfEmpty - If true, shuts down the engine process if no engines remain.
    * @param {boolean} replacement - Flag indicating whether the engine is being replaced.
+   * @param {boolean} [idle] - Whether the engine is shutting down because it was idle for timeoutMS.
    */
-  async removeEngine(engineId, shutDownIfEmpty, replacement) {
+  async removeEngine(engineId, shutDownIfEmpty, replacement, idle = false) {
     this.#engineDispatchers.delete(engineId);
     this.#enginesPresent.delete(engineId);
 
@@ -315,6 +316,7 @@ export class MLEngineChild extends JSProcessActorChild {
         engineId,
         shutdown: shutDownIfEmpty,
         replacement,
+        idle,
       });
     } catch (error) {
       lazy.console.error("Failed to send MLEngine:Removed", error);
@@ -390,8 +392,18 @@ class EngineDispatcher {
   /** @type {number | null} */
   #keepAliveTimeout = null;
 
+  /**
+   * The request ids of the runs in progress.
+   *
+   * @type {Set<number>}
+   */
+  #runningRequests = new Set();
+
   /** @type {Promise<InferenceEngine>} */
   #engine;
+
+  /** @type {Set<number>} */
+  #pendingRuns = new Set();
 
   /** @type {?string} */
   #taskName;
@@ -538,9 +550,7 @@ class EngineDispatcher {
 
     this.#engine
       .then(() => {
-        this.#status = "IDLE";
-        // Trigger the keep alive timer.
-        void this.keepAlive();
+        this.#setStatus("IDLE");
       })
       .catch(error => {
         if (
@@ -576,21 +586,41 @@ class EngineDispatcher {
   }
 
   /**
+   * Moves the engine to a new status. A terminating engine only moves to
+   * TERMINATED.
+   *
+   * @param {EngineStatus} status
+   */
+  #setStatus(status) {
+    if (
+      this.#status === "TERMINATED" ||
+      (this.#status === "TERMINATING" && status !== "TERMINATED")
+    ) {
+      return;
+    }
+    this.#status = status;
+    this.#keepAlive();
+  }
+
+  /**
    * The worker will be shutdown automatically after some amount of time of not being used, unless:
    *
    * - timeoutMS is set to -1
+   * - a run is in progress
+   * - the engine is terminating
    */
-  keepAlive() {
+  #keepAlive() {
     if (this.#keepAliveTimeout) {
       // Clear any previous timeout.
       lazy.clearTimeout(this.#keepAliveTimeout);
     }
-    if (this.timeoutMS && this.timeoutMS >= 0) {
+    if (this.#status === "IDLE" && this.timeoutMS > 0) {
       this.#keepAliveTimeout = lazy.setTimeout(
         this.terminate.bind(
           this,
           /* shutDownIfEmpty */ true,
-          /* replacement */ false
+          /* replacement */ false,
+          /* idle */ true
         ),
         this.timeoutMS
       );
@@ -631,9 +661,11 @@ class EngineDispatcher {
           };
 
           const { requestId, request, engineRunOptions } = data;
+          this.#pendingRuns.add(requestId);
           try {
             await this.isReady();
           } catch (error) {
+            this.#pendingRuns.delete(requestId);
             port.postMessage({
               type: "EnginePort:RunResponse",
               requestId,
@@ -648,14 +680,18 @@ class EngineDispatcher {
             return;
           }
 
-          // Do not run the keepAlive timer until we are certain that the engine loaded,
-          // as the engine shouldn't be killed while it is initializing.
-          this.keepAlive();
-
-          this.#status = "RUNNING";
+          this.#runningRequests.add(requestId);
+          this.#setStatus("RUNNING");
           const engine = await this.#engine;
 
           try {
+            if (!this.#pendingRuns.has(requestId)) {
+              throw new DOMException(
+                "Inference run was canceled before starting",
+                "AbortError"
+              );
+            }
+            this.#pendingRuns.delete(requestId);
             const response = await engine.run(
               request,
               requestId,
@@ -683,11 +719,19 @@ class EngineDispatcher {
               error,
               errorDetails: getErrorDetails(error),
             });
+          } finally {
+            this.#runningRequests.delete(requestId);
+            if (!this.#runningRequests.size) {
+              this.#setStatus("IDLE");
+            }
           }
-          this.#status = "IDLE";
           break;
         }
         case "EnginePort:Cancel": {
+          if (this.#pendingRuns.has(data.requestId)) {
+            this.#pendingRuns.delete(data.requestId);
+            break;
+          }
           try {
             const engine = await this.#engine;
             await engine.cancel(data.requestId);
@@ -708,30 +752,28 @@ class EngineDispatcher {
    *
    * @param {boolean} shutDownIfEmpty - If true, shuts down the engine process if no engines remain.
    * @param {boolean} replacement - Flag indicating whether the engine is being replaced.
+   * @param {boolean} [idle] - Whether the engine is shutting down because it was idle for timeoutMS.
    */
-  async terminate(shutDownIfEmpty, replacement) {
-    if (this.#keepAliveTimeout) {
-      lazy.clearTimeout(this.#keepAliveTimeout);
-      this.#keepAliveTimeout = null;
-    }
+  async terminate(shutDownIfEmpty, replacement, idle = false) {
     if (this.#port) {
       // This call will trigger back an EnginePort:Discard that will close the port
-      this.#port.postMessage({ type: "EnginePort:EngineTerminated" });
+      this.#port.postMessage({ type: "EnginePort:EngineTerminated", idle });
     }
 
-    this.#status = "TERMINATING";
+    this.#setStatus("TERMINATING");
     try {
       const engine = await this.#engine;
       await engine.terminate();
     } catch (error) {
       lazy.console.error("Failed to get the engine", error);
     }
-    this.#status = "TERMINATED";
+    this.#setStatus("TERMINATED");
 
     await this.mlEngineChild.removeEngine(
       this.#engineId,
       shutDownIfEmpty,
-      replacement
+      replacement,
+      idle
     );
   }
 }
@@ -746,12 +788,12 @@ class EngineDispatcher {
  * the model hub root or an absolute URL.
  * @param {string | null | undefined} config.modelHubRootUrl - root url of the model hub. When not provided, uses the default from prefs.
  * @param {string | null | undefined} config.modelHubUrlTemplate - url template of the model hub. When not provided, uses the default from prefs.
- * @param {function(object):Promise<[string, object]>} config.getModelFileFn - A function that actually retrieves the model and headers.
+ * @param {function(object):Promise<[Blob, object]>} config.getModelFileFn - A function that actually retrieves the model and headers.
  * @param {string | null | undefined} config.featureId - The feature id
  * @param {string} config.sessionId - Shared across the same session.
  * @param {object} config.telemetryData - Additional telemetry data.
  * @returns {Promise<BasePromiseWorker.Meta>} A promise that resolves to a Meta object containing the URL, response headers,
- * and model path.
+ * and the model file as a blob.
  */
 async function getModelFile({
   engineId,
@@ -764,7 +806,7 @@ async function getModelFile({
   sessionId,
   telemetryData,
 }) {
-  const [data, headers] = await getModelFileFn({
+  const [blob, headers] = await getModelFileFn({
     engineId: engineId || lazy.DEFAULT_ENGINE_ID,
     taskName,
     url,
@@ -774,7 +816,7 @@ async function getModelFile({
     sessionId,
     telemetryData,
   });
-  return new lazy.BasePromiseWorker.Meta([url, headers, data], {});
+  return new lazy.BasePromiseWorker.Meta([url, headers, blob], {});
 }
 
 /**
@@ -793,7 +835,7 @@ class InferenceEngine {
    * @param {?ArrayBuffer} config.wasm
    * @param {PipelineOptions} config.pipelineOptions
    * @param {?function(ProgressAndStatusCallbackParams):void} config.notificationsCallback The callback to call for updating about notifications such as dowload progress status.
-   * @param {function(object):Promise<[string, object]>} config.getModelFileFn - A function that actually retrieves the model and headers.
+   * @param {function(object):Promise<[Blob, object]>} config.getModelFileFn - A function that actually retrieves the model and headers.
    * @param {function(object):Promise<void>} config.notifyModelDownloadCompleteFn - A function to notify that all files needing downloads are completed.
    * @returns {Promise<InferenceEngine>}
    */
@@ -875,7 +917,12 @@ class InferenceEngine {
     const args = [wasm, pipelineOptions];
     const closure = {};
     const transferables = wasm instanceof ArrayBuffer ? [wasm] : [];
-    await worker.post("initializeEngine", args, closure, transferables);
+    try {
+      await worker.post("initializeEngine", args, closure, transferables);
+    } catch (error) {
+      worker.terminate();
+      throw error;
+    }
     ChromeUtils.addProfilerMarker(
       "MLEngineChild",
       { startTime },

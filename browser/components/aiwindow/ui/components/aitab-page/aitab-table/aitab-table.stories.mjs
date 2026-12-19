@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { html } from "chrome://global/content/vendor/lit.all.mjs";
-// eslint-disable-next-line import/no-unassigned-import
+// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-table.mjs";
 import { withHeadingFont } from "../aitab-story-font.mjs";
 
@@ -178,6 +178,38 @@ LongText.args = {
       notes:
         "Supercalifragilisticexpialidocious-unbrokenwordthatmustwrapsomewhere",
       price: 45,
+    },
+  ],
+};
+
+export const ImageTable = Template.bind({});
+ImageTable.args = {
+  heading: "Images in the table",
+  columns: [
+    { key: "name", label: "Name", type: "text", role: "title" },
+    { key: "notes", label: "Notes", type: "text" },
+    { key: "price", label: "Price", type: "currency" },
+  ],
+  rows: [
+    {
+      name: "The Grand Continental Riverside Hotel and Conference Centre at Harbourfront Quay",
+      notes:
+        "Breakfast included, late checkout on request, free cancellation up to 48 hours before arrival, pets allowed on the ground floor only.",
+      price: 289,
+      href: "https://www.example.com/grand-continental",
+      image: {
+        src: "chrome://browser/content/aiwindow/assets/aitab-error-kit.svg",
+      },
+    },
+    {
+      name: "Pod Hotel",
+      notes:
+        "Breakfast included, late checkout on request, free cancellation up to 24 hours before arrival. No pets allowed.",
+      price: 180,
+      href: "https://www.example.com/pod",
+      image: {
+        src: "chrome://browser/content/aiwindow/assets/kit-meditating.svg",
+      },
     },
   ],
 };

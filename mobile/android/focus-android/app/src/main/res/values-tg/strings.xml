@@ -16,6 +16,8 @@
   <string name="feedback_erase2">Таърихи тамошо пок карда шуд</string>
   <!-- "Snackbar" shown after the user has pressed the 'erase' button at the end of a custom tab browsing session -->
   <string name="feedback_erase_custom_tab">Таърихи тамошо дар варақа пок карда шуд.</string>
+  <!-- Content description for the button that opens the menu. -->
+  <string name="content_description_menu">Меню</string>
   <!-- Menu item: Share the currently visible page -->
   <string name="menu_share">Мубодила…</string>
   <!--
@@ -304,6 +306,8 @@
   <string name="search_add_error_duplicate_name">Низоми ҷустуҷӯии насбшуда аллакай ин номро истифода мебарад.</string>
   <string name="search_add_error_empty_search">Сатри ҷустуҷӯро ворид кунед</string>
   <string name="search_add_error_format">Тафтиш кунед, ки сатри ҷустуҷӯ ба шакли намунавӣ мувофиқат мекунад</string>
+  <!-- Preference category for Accessibility settings -->
+  <string name="preference_category_accessibility">Қобилияти дастрасӣ</string>
   <!--
     Content description (not visible, for screen readers etc.): Clicking on the website overlay
     while in typing mode will dismiss and go back to the browser. This text will be read when the
@@ -380,14 +384,6 @@
   <string name="onboarding_second_screen_default_browser_button_text">Гузоштан ҳамчун браузери пешфарз</string>
   <!-- New Onboarding flow second screen skip onboarding button label -->
   <string name="onboarding_second_screen_skip_button_text">Нодида гузарондан</string>
-  <!-- First run tour (Default browser): Title -->
-  <string name="firstrun_defaultbrowser_title">Махфияти худро тақвият диҳед</string>
-  <!-- First run tour (Search): Title -->
-  <string name="firstrun_search_title">Ҷустуҷӯи шумо, Интернети шумо</string>
-  <!-- First run tour (Shortcut): Title -->
-  <string name="firstrun_shortcut_title">Миёнбурҳоро ба экрани асосӣ илова намоед</string>
-  <!-- First run tour (Privacy): Title -->
-  <string name="firstrun_privacy_title">Махфиятро ба одати худ табдил диҳед</string>
   <!-- Label of the action that will add the current website to the home screen (shown in the confirmation dialog). -->
   <string name="dialog_addtohomescreen_action_add">Илова кардан</string>
   <!-- Label of the action that will close the dialog and not add anything to the home screen (shown in the confirmation dialog). -->
@@ -425,13 +421,6 @@
   <!--
     Text shown in Security Information Popup
 
-    %1$s will be replaced with the organization for which the certificate
-    used by the site was issued. For example, the certificate in use by
-    the site https://eidas.ec.europa.eu/ was issued to "The European
-    Commission".
-  -->
-  <string name="qualified_identity">Гувоҳнома ба «%1$s» дода шуд</string>
-  <!--
     The European Union eIDAS Regulation specifies a type of certificate
     called a "qualified website authentication certificate" (QWAC) and
     requires that browsers identify and indicate such certificates. This
@@ -439,6 +428,14 @@
     indicates that the website uses a QWAC.
   -->
   <string name="qualified_text">Мувофиқи талабот ва меъёрҳои Низомномаи (ИА) 2024/1183 тахассус дорад.</string>
+  <!-- Link in the header of the tracking protection panel when the site is secure. Tapping it opens a page showing the website's certificate details. -->
+  <string name="connection_details_secure_connection_link">Пайвасти боэътимод</string>
+  <!-- Title of the section that contains the website's certificate information (issued to, verified by, etc.) as verified by the browser (thus guaranteeing the HTTPS connection is secure) -->
+  <string name="certificate_details_secure_connection_title">Пайвасти боэътимод</string>
+  <!-- Label for the organization, locality and country the website's certificate was issued to -->
+  <string name="certificate_details_issued_to_label">Гувоҳнома дода шуд ба:</string>
+  <!-- Label for the name of the certificate authority that verified and issued the website's certificate -->
+  <string name="certificate_details_verified_by_label">Тасдиқ аз ҷониби:</string>
   <string name="preference_autocomplete_duplicate_url_error">Нишонии URL аллакай вуҷуд дорад</string>
   <!-- Label for the Find in page button -->
   <string name="find_in_page">Ҷустуҷӯ дар саҳифа</string>
@@ -533,8 +530,6 @@
   <string name="preference_exceptions_menu_remove">Тоза кардан</string>
   <!-- Button to remove all websites from the exception list -->
   <string name="preference_exceptions_remove_all_button_label">Тоза кардани ҳамаи сомонаҳо</string>
-  <!-- Title for Preference screen for cookie blocking for exceptions tracking protection -->
-  <string name="preference_block_cookies_title">Манъ кардани кукиҳо</string>
   <!-- Headline for the tab crash report screen -->
   <string name="tab_crash_report_headline">Бубахшед. Барои ин варақа мушкилӣ ба миён омад.</string>
   <!-- Subtitle for the tab crash report screen -->

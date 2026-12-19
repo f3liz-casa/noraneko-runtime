@@ -209,8 +209,9 @@ class Http2StreamBase : public nsISupports,
 
  protected:
   virtual ~Http2StreamBase();
-  friend class DeleteHttp2StreamBase;
-  void DeleteSelfOnSocketThread();
+  // Re-dispatches a release off the socket thread to it. Returns whether it
+  // did.
+  bool DispatchRelease();
   virtual void HandleResponseHeaders(nsACString& aHeadersOut,
                                      int32_t httpResponseCode) {}
   virtual nsresult CallToWriteData(uint32_t count, uint32_t* countRead) = 0;
@@ -287,6 +288,9 @@ class Http2StreamBase : public nsISupports,
   uint32_t mTxInlineFrameSize{0};
   uint32_t mTxInlineFrameUsed{0};
 
+  // A failure to queue a frame for writing, see TransmitFrame().
+  nsresult mTransmitError{NS_OK};
+
   uint32_t mRFC7540Priority = 0;  // geckoish weight
 
   // Buffer for request header compression.
@@ -303,7 +307,7 @@ class Http2StreamBase : public nsISupports,
   bool mClosed{false};
 
  private:
-  friend mozilla::DefaultDelete<Http2StreamBase>;
+  friend std::default_delete<Http2StreamBase>;
 
   [[nodiscard]] nsresult ParseHttpRequestHeaders(const char*, uint32_t,
                                                  uint32_t*);

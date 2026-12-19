@@ -52,7 +52,8 @@
             <description id="appMenu-fxa-signed-out-message"
                          class="fxa-menu-signed-out-message"/>
           </vbox>
-          <html:moz-button id="appMenu-fxa-signed-out-sign-in-button"/>
+          <html:moz-button id="appMenu-fxa-signed-out-sign-in-button"
+                           size="small"/>
         </hbox>
         <html:moz-button id="appMenu-nova-fxa-label"/>
       </toolbaritem>
@@ -673,6 +674,7 @@
                        class="fxa-menu-signed-out-message"/>
         </vbox>
         <html:moz-button id="PanelUI-fxa-menu-signed-out-sign-in-button"
+                         size="small"
                          data-l10n-id="fxa-menu-signed-out-sign-in-button"/>
       </hbox>
       <toolbarseparator id="PanelUI-fxa-menu-signed-out-separator" hidden="true"/>
@@ -988,19 +990,19 @@
         <description data-l10n-id="reset-pbm-panel-heading2" role="heading" aria-level="2"/>
       </hbox>
 
-      <description id="reset-pbm-panel-description" data-l10n-id="reset-pbm-panel-description2"/>
+      <description id="reset-pbm-panel-description" data-l10n-id="reset-pbm-panel-description3"/>
       <checkbox id="reset-pbm-panel-checkbox" data-l10n-id="reset-pbm-panel-always-ask-checkbox"/>
 
       <html:moz-button-group id="reset-pbm-panel-footer" class="panel-footer">
-        <button id="reset-pbm-panel-cancel-button"
-                class="footer-button"
-                data-l10n-id="reset-pbm-panel-cancel-button"
-                ></button>
-        <button slot="primary"
-                id="reset-pbm-panel-confirm-button"
-                class="footer-button"
-                data-l10n-id="reset-pbm-panel-confirm-button2"
-                ></button>
+        <html:moz-button
+          id="reset-pbm-panel-cancel-button"
+          data-l10n-id="reset-pbm-panel-cancel-button"
+        ></html:moz-button>
+        <html:moz-button
+          type="primary"
+          id="reset-pbm-panel-confirm-button"
+          data-l10n-id="reset-pbm-panel-confirm-button2"
+        ></html:moz-button>
       </html:moz-button-group>
     </vbox>
   </panelview>
@@ -1024,13 +1026,11 @@
         <html:moz-button-group id="fire-button-panel-footer">
           <html:moz-button id="fire-button-panel-cancel-button"
                            data-l10n-id="fire-button-panel-cancel-button"
-                           data-l10n-attrs="accesskey"
                            />
           <html:moz-button slot="primary"
                            type="destructive"
                            id="fire-button-panel-confirm-button"
                            data-l10n-id="fire-button-panel-confirm-button"
-                           data-l10n-attrs="accesskey"
                            />
         </html:moz-button-group>
       </hbox>

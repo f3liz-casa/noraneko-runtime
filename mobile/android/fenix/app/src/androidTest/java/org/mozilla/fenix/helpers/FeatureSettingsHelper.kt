@@ -66,9 +66,6 @@ interface FeatureSettingsHelper {
     /** Accept or not the terms of service. */
     var isTermsOfServiceAccepted: Boolean
 
-    /** Enable or disable the private mode and stories entry point. */
-    var isPrivateModeAndStoriesEntryPointEnabled: Boolean
-
     /**
      * The Open links in External apps settings, between the following options:
      * - Ask before opening
@@ -100,6 +97,12 @@ interface FeatureSettingsHelper {
 
     /** Whether trending and recent searches are shown on the Homepage search. */
     var isHomepageTrendingRecentSearchEnabled: Boolean
+
+    /** Whether the Collections to Tab Groups migration runs. */
+    var isCollectionsToTabGroupsMigrationEnabled: Boolean
+
+    /** Whether the Collections UI is hidden. */
+    var isCollectionsUiHidden: Boolean
 
     /** Whether Google Lens feature is enabled. */
     var isGoogleLensIntegrationEnabled: Boolean

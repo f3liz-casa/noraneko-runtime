@@ -50,6 +50,8 @@ import mozilla.components.feature.logins.exceptions.LoginExceptionStorage
 import mozilla.components.feature.media.MediaSessionFeature
 import mozilla.components.feature.media.middleware.LastMediaAccessMiddleware
 import mozilla.components.feature.media.middleware.RecordingDevicesMiddleware
+import mozilla.components.feature.pictureinpicture.PictureInPictureMiddleware
+import mozilla.components.feature.pictureinpicture.PictureInPictureWindowFeature
 import mozilla.components.feature.prompts.PromptMiddleware
 import mozilla.components.feature.prompts.file.FileUploadsDirCleaner
 import mozilla.components.feature.prompts.file.FileUploadsDirCleanerMiddleware
@@ -128,7 +130,6 @@ import org.mozilla.fenix.gecko.GeckoProvider
 import org.mozilla.fenix.historymetadata.DefaultHistoryMetadataService
 import org.mozilla.fenix.historymetadata.HistoryMetadataMiddleware
 import org.mozilla.fenix.historymetadata.HistoryMetadataService
-import org.mozilla.fenix.home.blocklist.BlocklistHandler
 import org.mozilla.fenix.home.topsites.FenixDefaultTopSitesProvider
 import org.mozilla.fenix.longfox.LongFoxFeature
 import org.mozilla.fenix.media.MediaSessionService
@@ -136,7 +137,7 @@ import org.mozilla.fenix.nimbus.BaselineFpp
 import org.mozilla.fenix.nimbus.FingerprintingProtection
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.perf.StrictModeManager
-import org.mozilla.fenix.perf.lazyMonitored
+import org.mozilla.fenix.pictureinpicture.PictureInPictureActivity
 import org.mozilla.fenix.settings.advanced.getSelectedLocale
 import org.mozilla.fenix.settings.downloads.DownloadLocationManager
 import org.mozilla.fenix.share.DefaultSentFromFirefoxManager
@@ -147,7 +148,9 @@ import org.mozilla.fenix.summarization.eligibility.DefaultSummarizationEligibili
 import org.mozilla.fenix.summarization.eligibility.SummarizationEligibilityChecker
 import org.mozilla.fenix.summarization.onboarding.FenixSummarizationFeatureConfiguration
 import org.mozilla.fenix.summarization.onboarding.SummarizationFeatureDiscoveryConfiguration
+import org.mozilla.fenix.tabgroups.FenixTabGroupsFeatureDiscoveryConfiguration
 import org.mozilla.fenix.tabgroups.middleware.TabGroupMiddleware
+import org.mozilla.fenix.tabstray.repository.uistate.DefaultTabManagerUiStateRepository
 import org.mozilla.fenix.telemetry.TelemetryMiddleware
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
 import org.mozilla.fenix.utils.Settings.DeleteDownloadBehavior
@@ -166,7 +169,7 @@ class Core(
     @Suppress("UnusedPrivateProperty") private val applicationScope: CoroutineScope,
 ) {
     /** The browser engine component initialized based on the build configuration (see build variants). */
-    val engine: Engine by lazyMonitored {
+    val engine: Engine by lazy {
         val defaultSettings =
             DefaultSettings(
                 requestInterceptor = requestInterceptor,
@@ -180,6 +183,7 @@ class Core(
                 suspendMediaWhenInactive = false,
                 forceUserScalableContent = context.components.settings.forceEnableZoom,
                 loginAutofillEnabled = context.components.settings.shouldAutofillLogins,
+                creditCardSecurityCodeEnabled = context.components.settings.isCreditCardSecurityCodeEnabled,
                 enterpriseRootsEnabled = context.components.settings.allowThirdPartyRootCerts,
                 clearColor =
                     ContextCompat.getColor(
@@ -282,18 +286,18 @@ class Core(
         )
 
     /** [Client] implementation to be used for code depending on `concept-fetch`` */
-    val client: Client by lazyMonitored {
+    val client: Client by lazy {
         GeckoViewFetchClient(
             context,
             geckoRuntime,
         )
     }
 
-    val fileUploadsDirCleaner: FileUploadsDirCleaner by lazyMonitored {
+    val fileUploadsDirCleaner: FileUploadsDirCleaner by lazy {
         FileUploadsDirCleaner(scope = applicationScope) { context.cacheDir }
     }
 
-    val geckoRuntime: GeckoRuntime by lazyMonitored {
+    val geckoRuntime: GeckoRuntime by lazy {
         GeckoProvider.getOrCreateRuntime(
             context,
             lazyAutofillStorage,
@@ -303,18 +307,18 @@ class Core(
         )
     }
 
-    val geckoSitePermissionsStorage by lazyMonitored {
+    val geckoSitePermissionsStorage by lazy {
         GeckoSitePermissionsStorage(
             geckoRuntime,
             OnDiskSitePermissionsStorage(context, coroutineScope = applicationScope),
         )
     }
 
-    val sessionStorage: SessionStorage by lazyMonitored {
+    val sessionStorage: SessionStorage by lazy {
         SessionStorage(context, engine, crashReporter, applicationScope)
     }
 
-    private val locationService: LocationService by lazyMonitored {
+    private val locationService: LocationService by lazy {
         if (BuildConfig.MLS_TOKEN.isEmpty()) {
             LocationService.default()
         } else {
@@ -327,7 +331,7 @@ class Core(
      * of the process. application-services only holds a weak reference to each client and skips collections whose
      * client has been collected, so a short-lived repository would opt `search-telemetry-v2` out of syncing entirely.
      */
-    val serpTelemetryRepository by lazyMonitored {
+    val serpTelemetryRepository by lazy {
         SerpTelemetryRepository(
             collectionName = COLLECTION_NAME,
             remoteSettingsService = context.components.remoteSettingsService.value,
@@ -335,7 +339,7 @@ class Core(
     }
 
     /** The [BrowserStore] holds the global [BrowserState]. */
-    val store by lazyMonitored {
+    val store by lazy {
         val searchExtraParamsNimbus = FxNimbus.features.searchExtraParams.value()
         val searchExtraParams =
             searchExtraParamsNimbus
@@ -386,8 +390,8 @@ class Core(
                     searchExtraParams = searchExtraParams,
                     searchEngineSelectorConfig = getSearchEngineSelectorConfig(),
                 ),
-                RecordingDevicesMiddleware(context, context.components.notificationsDelegate),
-                PromptMiddleware(),
+                RecordingDevicesMiddleware(context, context.components.notificationsDelegate, applicationScope),
+                PromptMiddleware(applicationScope),
                 AdsTelemetryMiddleware(adsTelemetry),
                 LastMediaAccessMiddleware(),
                 HistoryMetadataMiddleware(historyMetadataService),
@@ -413,6 +417,7 @@ class Core(
                 AboutHomeMiddleware(homepageTitle = context.getString(R.string.tab_tray_homepage_tab)),
                 BrowserVisualCompletenessMiddleware(visualCompletenessQueue),
                 TabGroupMiddleware(tabGroupRepository = tabGroupRepository, scope = applicationScope),
+                PictureInPictureMiddleware(),
             )
 
         BrowserStore(
@@ -453,6 +458,7 @@ class Core(
                 )
 
                 MediaSessionFeature(context, MediaSessionService::class.java, this).start()
+                PictureInPictureWindowFeature(context, this, PictureInPictureActivity::class.java).start()
                 CarUxRestrictionsFeature(
                         applicationContext = context,
                         store = this,
@@ -462,38 +468,38 @@ class Core(
     }
 
     /** The [CustomTabsServiceStore] holds global custom tabs related data. */
-    val customTabsStore by lazyMonitored { CustomTabsServiceStore() }
+    val customTabsStore by lazy { CustomTabsServiceStore() }
 
     /** [FileSizeFormatter] used to format the size of the file items. */
-    val fileSizeFormatter: FileSizeFormatter by lazyMonitored { DefaultFileSizeFormatter(context.applicationContext) }
+    val fileSizeFormatter: FileSizeFormatter by lazy { DefaultFileSizeFormatter(context.applicationContext) }
 
     /** [DateTimeProvider] used to provide date and time information. */
-    val dateTimeProvider: DateTimeProvider by lazyMonitored { DefaultDateTimeProvider() }
+    val dateTimeProvider: DateTimeProvider by lazy { DefaultDateTimeProvider() }
 
     /** [DateTimeProvider] used to provide date and time information. */
-    val downloadEstimator: DownloadEstimator by lazyMonitored { DownloadEstimator(dateTimeProvider = dateTimeProvider) }
+    val downloadEstimator: DownloadEstimator by lazy { DownloadEstimator(dateTimeProvider = dateTimeProvider) }
 
     /** The [RelationChecker] checks Digital Asset Links relationships for Trusted Web Activities. */
-    val relationChecker: RelationChecker by lazyMonitored {
+    val relationChecker: RelationChecker by lazy {
         StatementRelationChecker(StatementApi(client))
     }
 
     /** The [HistoryMetadataService] is used to record history metadata. */
-    val historyMetadataService: HistoryMetadataService by lazyMonitored {
+    val historyMetadataService: HistoryMetadataService by lazy {
         DefaultHistoryMetadataService(storage = historyStorage)
     }
 
     /** The [ProtectionsStorage] is used to store tracker blocking statistics. */
-    val protectionsStorage: ProtectionsStorage by lazyMonitored {
+    val protectionsStorage: ProtectionsStorage by lazy {
         ProtectionsStorage(context)
     }
 
-    val merinoManifestProvider by lazyMonitored {
+    val merinoManifestProvider by lazy {
         MerinoManifestProvider(context.assets)
     }
 
     /** Icons component for loading, caching and processing website icons. */
-    val icons by lazyMonitored {
+    val icons by lazy {
         BrowserIcons(
             context = context,
             httpClient = client,
@@ -501,20 +507,20 @@ class Core(
         )
     }
 
-    val metrics by lazyMonitored {
+    val metrics by lazy {
         context.components.analytics.metrics
     }
 
-    val adsTelemetry by lazyMonitored {
+    val adsTelemetry by lazy {
         AdsTelemetry()
     }
 
-    val searchTelemetry by lazyMonitored {
+    val searchTelemetry by lazy {
         InContentTelemetry()
     }
 
     /** Shortcut component for managing shortcuts on the device home screen. */
-    val webAppShortcutManager by lazyMonitored {
+    val webAppShortcutManager by lazy {
         WebAppShortcutManager(
             context,
             client,
@@ -523,7 +529,7 @@ class Core(
     }
 
     /** A component for managing `sent from firefox` feature. */
-    val sentFromFirefoxManager by lazyMonitored {
+    val sentFromFirefoxManager by lazy {
         with(FxNimbus.features.sentFromFirefox.value()) {
             DefaultSentFromFirefoxManager(
                 snackbarEnabled = showSnackbar,
@@ -540,25 +546,25 @@ class Core(
     // Use these for startup-path code, where we don't want to do any work that's not strictly necessary.
     // For example, this is how the GeckoEngine delegates (history, logins) are configured.
     // We can fully initialize GeckoEngine without initialized our storage.
-    val lazyHistoryStorage = lazyMonitored { PlacesHistoryStorage(context, crashReporter) }
-    val lazyBookmarksStorage = lazyMonitored { PlacesBookmarksStorage(context) }
-    val lazyPasswordsStorage = lazyMonitored { SyncableLoginsStorage(context, lazySecurePrefs) }
-    val lazyAutofillStorage = lazyMonitored { AutofillCreditCardsAddressesStorage(context, lazySecurePrefs) }
-    val lazyDomainsAutocompleteProvider = lazyMonitored {
+    val lazyHistoryStorage = lazy { PlacesHistoryStorage(context, crashReporter) }
+    val lazyBookmarksStorage = lazy { PlacesBookmarksStorage(context) }
+    val lazyPasswordsStorage = lazy { SyncableLoginsStorage(context, lazySecurePrefs) }
+    val lazyAutofillStorage = lazy { AutofillCreditCardsAddressesStorage(context, lazySecurePrefs) }
+    val lazyDomainsAutocompleteProvider = lazy {
         // Assume this is used together with other autocomplete providers (like history) which have priority 0
         // and set priority 1 for the domains provider to ensure other providers' results are shown first.
         ShippedDomainsProvider(1).also { shippedDomainsProvider ->
             shippedDomainsProvider.initialize(context)
         }
     }
-    val lazySessionAutocompleteProvider = lazyMonitored {
+    val lazySessionAutocompleteProvider = lazy {
         SessionAutocompleteProvider(store)
     }
 
     /** The storage component to sync and persist tabs in a Firefox Sync account. */
-    val lazyRemoteTabsStorage = lazyMonitored { RemoteTabsStorage(context, crashReporter) }
+    val lazyRemoteTabsStorage = lazy { RemoteTabsStorage(context, crashReporter) }
 
-    val recentlyClosedTabsStorage = lazyMonitored { RecentlyClosedTabsStorage(context, engine, crashReporter) }
+    val recentlyClosedTabsStorage = lazy { RecentlyClosedTabsStorage(context, engine, crashReporter) }
 
     // For most other application code (non-startup), these wrappers are perfectly fine and more ergonomic.
     val historyStorage: PlacesHistoryStorage
@@ -584,7 +590,7 @@ class Core(
     val sessionAutocompleteProvider: SessionAutocompleteProvider
         get() = lazySessionAutocompleteProvider.value
 
-    val tabCollectionStorage by lazyMonitored {
+    val tabCollectionStorage by lazy {
         TabCollectionStorage(
             context,
             strictMode,
@@ -592,22 +598,29 @@ class Core(
     }
 
     /** A storage component for persisting thumbnail images of tabs. */
-    val thumbnailStorage by lazyMonitored { ThumbnailStorage(context) }
+    val thumbnailStorage by lazy { ThumbnailStorage(context) }
 
-    val pinnedSiteStorage by lazyMonitored { PinnedSiteStorage(context) }
+    val pinnedSiteStorage by lazy { PinnedSiteStorage(context) }
 
     /** A provider for default top sites that are bundled with the applications. */
-    val defaultTopSitesProvider by lazyMonitored {
+    val defaultTopSitesProvider by lazy {
         FenixDefaultTopSitesProvider(
             browserStore = store,
             resources = context.resources,
             crashReporter = context.components.analytics.crashReporter,
-            blocklistHandler = BlocklistHandler(context.components.settings),
+            blocklistHandler = context.components.blocklistHandler,
+            experiments = {
+                buildSet {
+                    if (context.components.settings.enableRegionalDefaultShortcuts) {
+                        add(FenixDefaultTopSitesProvider.REGIONAL_DEFAULT_SHORTCUTS_EXPERIMENT)
+                    }
+                }
+            },
         )
     }
 
     @Suppress("MagicNumber")
-    val pocketStoriesConfig by lazyMonitored {
+    val pocketStoriesConfig by lazy {
         PocketStoriesConfig(
             client,
             contentRecommendationsParams =
@@ -629,7 +642,7 @@ class Core(
                 ),
         )
     }
-    val pocketStoriesService by lazyMonitored {
+    val pocketStoriesService by lazy {
         PocketStoriesService(
             context = context,
             pocketStoriesConfig = pocketStoriesConfig,
@@ -637,7 +650,7 @@ class Core(
         )
     }
 
-    val macTopSitesProvider by lazyMonitored {
+    val macTopSitesProvider by lazy {
         MacTopSitesProvider(
             adsClientProvider = context.components.ads.lazyAdsClientProvider,
             requestConfig =
@@ -653,7 +666,7 @@ class Core(
     }
 
     @Suppress("MagicNumber")
-    val macTopSitesUpdater by lazyMonitored {
+    val macTopSitesUpdater by lazy {
         MacTopSitesUpdater(
             context = context,
             provider = macTopSitesProvider,
@@ -661,21 +674,22 @@ class Core(
         )
     }
 
-    val topSitesStorage by lazyMonitored {
+    val topSitesStorage by lazy {
         DefaultTopSitesStorage(
             pinnedSitesStorage = pinnedSiteStorage,
             historyStorage = historyStorage,
             topSitesProvider = macTopSitesProvider,
+            defaultTopSitesProvider = defaultTopSitesProvider,
         )
     }
 
-    val permissionStorage by lazyMonitored { PermissionStorage(context) }
+    val permissionStorage by lazy { PermissionStorage(context) }
 
-    val webAppManifestStorage by lazyMonitored { ManifestStorage(context) }
+    val webAppManifestStorage by lazy { ManifestStorage(context) }
 
-    val loginExceptionStorage by lazyMonitored { LoginExceptionStorage(context) }
+    val loginExceptionStorage by lazy { LoginExceptionStorage(context) }
 
-    val summarizationSettingsBinding: FenixSummarizationSettingsBinding by lazyMonitored {
+    val summarizationSettingsBinding: FenixSummarizationSettingsBinding by lazy {
         FenixSummarizationSettingsBinding(
             summarizationSettings = SummarizationSettings.dataStore(context),
             aiFeatureBlockStorage = AIFeatureBlockStorage.dataStore(context),
@@ -685,37 +699,48 @@ class Core(
     /**
      * Fenix implementation of [SummarizationFeatureDiscoveryConfiguration] backed by [org.mozilla.fenix.utils.Settings]
      */
-    val summarizeFeatureSettings: FenixSummarizationFeatureConfiguration by lazyMonitored {
+    val summarizeFeatureSettings: FenixSummarizationFeatureConfiguration by lazy {
         FenixSummarizationFeatureConfiguration(
             settings = context.components.settings,
             summarizationSettingsBinding = summarizationSettingsBinding,
         )
     }
 
-    val tabGroupRepository by lazyMonitored { DefaultTabGroupRepository(context) }
+    val tabManagerUiStateRepository by lazy {
+        DefaultTabManagerUiStateRepository(context = context, stateFlowScope = applicationScope)
+    }
+
+    val tabGroupDiscoveryFeatureConfiguration by lazy {
+        FenixTabGroupsFeatureDiscoveryConfiguration(
+            settings = context.components.settings,
+            tabGroupUiStateRepository = tabManagerUiStateRepository,
+            scope = applicationScope,
+        )
+    }
+
+    val tabGroupRepository by lazy { DefaultTabGroupRepository(context) }
 
     /** Summarization eligibility checker */
-    val summarizationEligibilityChecker: SummarizationEligibilityChecker by lazyMonitored {
+    val summarizationEligibilityChecker: SummarizationEligibilityChecker by lazy {
         DefaultSummarizationEligibilityChecker()
     }
 
-    val longFoxFeature by lazyMonitored { LongFoxFeature() }
+    val longFoxFeature by lazy { LongFoxFeature() }
 
     /**
-     * Shared Preferences that encrypt/decrypt using Android KeyStore and lib-dataprotect for 23+ only on Debug builds
-     * for now, otherwise simply stored. See https://github.com/mozilla-mobile/fenix/issues/8324 Also, this needs
-     * revision. See https://github.com/mozilla-mobile/fenix/issues/19155
+     * Regular Shared Preferences. Any values previously encrypted by [SecureAbove22Preferences] are migrated on first
+     * access.
      */
-    private fun getSecureAbove22Preferences() =
+    private fun getAbove22Preferences() =
         SecureAbove22Preferences(
             context = context,
             name = KEY_STORAGE_NAME,
-            forceInsecure = !Config.channel.isDebug,
+            forceInsecure = true,
             crashReporting = crashReporter,
         )
 
     // Temporary. See https://github.com/mozilla-mobile/fenix/issues/19155
-    private val lazySecurePrefs = lazyMonitored { getSecureAbove22Preferences() }
+    private val lazySecurePrefs = lazy { getAbove22Preferences() }
     val trackingProtectionPolicyFactory =
         TrackingProtectionPolicyFactory(context.components.settings, context.resources)
 
@@ -761,6 +786,7 @@ class Core(
             experiment = "",
             updateChannel = updateChannel,
             service = context.components.remoteSettingsService.value,
+            useSearchConfigV3 = context.components.settings.useSearchConfigV3,
         )
     }
 

@@ -1239,12 +1239,12 @@ class MacroAssemblerARMCompat : public MacroAssemblerARM {
                                 Register scratch);
 
   FaultingCodeRange store8(Register src, const Address& address);
-  void store8(Imm32 imm, const Address& address);
+  FaultingCodeRange store8(Imm32 imm, const Address& address);
   FaultingCodeRange store8(Register src, const BaseIndex& address);
   void store8(Imm32 imm, const BaseIndex& address);
 
   FaultingCodeRange store16(Register src, const Address& address);
-  void store16(Imm32 imm, const Address& address);
+  FaultingCodeRange store16(Imm32 imm, const Address& address);
   FaultingCodeRange store16(Register src, const BaseIndex& address);
   void store16(Imm32 imm, const BaseIndex& address);
 
@@ -1342,6 +1342,8 @@ class MacroAssemblerARMCompat : public MacroAssemblerARM {
   void breakpoint();
   // Conditional breakpoint.
   void breakpoint(Condition cc);
+
+  void crash();
 
   // Trigger the simulator's interactive read-eval-print loop.
   // The message will be printed at the stopping point.

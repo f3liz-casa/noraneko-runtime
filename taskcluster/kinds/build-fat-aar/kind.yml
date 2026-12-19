@@ -19,19 +19,18 @@ transforms:
     - gecko_taskgraph.transforms.task:transforms
 
 task-defaults:
-    run-on-repo-type: [hg]
     attributes:
         artifact_map: taskcluster/gecko_taskgraph/manifests/fennec_geckoview.yml
     index:
         product: mobile
     worker-type: b-linux-docker-amd
     use-python: default
+    # Online in order to download the per-architecture AARs.
+    use-gradle: online
     worker:
         docker-image: {in-tree: android-build}
         max-run-time: 7200
         env:
-            # Online in order to download the per-architecture AARs.
-            GRADLE_USER_HOME: "/builds/worker/checkouts/build/gecko/mobile/android/gradle/dotgradle-online"
             TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
             MOZ_ANDROID_FAT_AAR_ARCHITECTURES: "armeabi-v7a,arm64-v8a,x86_64"
             MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE: system
@@ -78,7 +77,6 @@ task-defaults:
                 default: nightly-fat-aar
         platform: android-arm
     run:
-        clone-with: hg
         using: mozharness
         script: "mozharness/scripts/fx_desktop_build.py"
         secrets: true
@@ -141,7 +139,7 @@ tasks:
             maven_packages:
                 - geckoview
         shipping-phase: build
-        shipping-product: fennec
+        shipping-product: firefox-android
         index:
             job-name: android-geckoview-fat-aar-opt
             type: shippable-with-multi-l10n
@@ -178,7 +176,7 @@ tasks:
             maven_packages:
                 - geckoview
         shipping-phase: build
-        shipping-product: fennec
+        shipping-product: firefox-android
         index:
             job-name: android-geckoview-fat-aar-opt-lite
             type: shippable-with-multi-l10n

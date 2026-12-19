@@ -25,6 +25,7 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/DebugOnly.h"
+#include "mozilla/DisplayListArenaObjectId.h"
 #include "mozilla/EffectCompositor.h"
 #include "mozilla/EnumSet.h"
 #include "mozilla/Logging.h"
@@ -94,13 +95,6 @@ namespace dom {
 class RemoteBrowser;
 class Selection;
 }  // namespace dom
-
-enum class DisplayListArenaObjectId {
-#define DISPLAY_LIST_ARENA_OBJECT(name_) name_,
-#include "nsDisplayListArenaTypes.inc"
-#undef DISPLAY_LIST_ARENA_OBJECT
-  COUNT
-};
 
 /**
  * Return type of nsDisplayItem::CreateWebRenderCommands. The error case
@@ -639,7 +633,7 @@ class nsDisplayListBuilder {
     return mCurrentOffsetToReferenceFrame;
   }
 
-  void Check() { mPool.Check(); }
+  void Check() { DisplayListArena::Check(); }
 
   /*
    * Get the paint sequence number of the current paint.
@@ -946,38 +940,6 @@ class nsDisplayListBuilder {
    * Invalidates the caret frames from previous paints, if they have changed.
    */
   void InvalidateCaretFramesIfNeeded();
-
-  /**
-   * Allocate memory in our arena. It will only be freed when this display list
-   * builder is destroyed. This memory holds nsDisplayItems and
-   * DisplayItemClipChain objects.
-   *
-   * Destructors are called as soon as the item is no longer used.
-   */
-  void* Allocate(size_t aSize, DisplayListArenaObjectId aId) {
-    return mPool.Allocate(aId, aSize);
-  }
-  void* Allocate(size_t aSize, DisplayItemType aType) {
-#define DECLARE_DISPLAY_ITEM_TYPE(name_, ...)                \
-  static_assert(size_t(DisplayItemType::TYPE_##name_) ==     \
-                    size_t(DisplayListArenaObjectId::name_), \
-                "");
-#include "nsDisplayItemTypesList.inc"
-    static_assert(size_t(DisplayItemType::TYPE_MAX) ==
-                      size_t(DisplayListArenaObjectId::CLIPCHAIN),
-                  "");
-#undef DECLARE_DISPLAY_ITEM_TYPE
-    return Allocate(aSize, DisplayListArenaObjectId(size_t(aType)));
-  }
-
-  void Destroy(DisplayListArenaObjectId aId, void* aPtr) {
-    if (!mIsDestroying) {
-      mPool.Free(aId, aPtr);
-    }
-  }
-  void Destroy(DisplayItemType aType, void* aPtr) {
-    Destroy(DisplayListArenaObjectId(size_t(aType)), aPtr);
-  }
 
   /**
    * Get an existing or allocate a new ActiveScrolledRoot in the arena. Will be
@@ -1510,6 +1472,10 @@ class nsDisplayListBuilder {
     void CheckASR(nsDisplayListBuilder* aBuilder, nsIFrame* aFrame);
 #endif
 
+    // Computes the visible rect and the dirty rect aOutDirtyRect of the
+    // out-of-flow frame aFrame. Both are relative to aFrame.
+    //
+    // Note: aVisibleRect and aDirtyRect are relative to aFrame's parent.
     static nsRect ComputeVisibleRectForFrame(nsDisplayListBuilder* aBuilder,
                                              nsIFrame* aFrame,
                                              const nsRect& aVisibleRect,
@@ -1792,9 +1758,6 @@ class nsDisplayListBuilder {
    */
   void ReuseDisplayItem(nsDisplayItem* aItem);
 
-  void SetIsDestroying() { mIsDestroying = true; }
-  bool IsDestroying() const { return mIsDestroying; }
-
   nsTHashMap<nsPtrHashKey<const nsIFrame>, bool>&
   AsyncScrollsWithAnchorHashmap() {
     return mAsyncScrollsWithAnchor;
@@ -1909,10 +1872,6 @@ class nsDisplayListBuilder {
   AutoTArray<nsIFrame*, 40> mFramesMarkedForDisplayIfVisible;
   AutoTArray<PresShellState, 8> mPresShellStates;
 
-  using Arena = nsPresArena<32768, DisplayListArenaObjectId,
-                            size_t(DisplayListArenaObjectId::COUNT)>;
-  Arena mPool;
-
   AutoTArray<nsIFrame*, 400> mFramesMarkedForDisplay;
 
   gfx::CompositorHitTestInfo mCompositorHitTestInfo;
@@ -1990,7 +1949,6 @@ class nsDisplayListBuilder {
   bool mAlwaysLayerizeScrollbars;
 
   bool mIsReusingStackingContextItems;
-  bool mIsDestroying;
   // We need to build display items for the same frame in a bunch of situations
   // in paged mode:
   //  * When building overflow from a previous page.
@@ -2014,7 +1972,7 @@ class nsDisplayListBuilder {
                                                                              \
  private:                                                                    \
   void* operator new(size_t aSize, nsDisplayListBuilder* aBuilder) {         \
-    return aBuilder->Allocate(aSize, DisplayItemType::e);                    \
+    return DisplayListArena::Allocate(DisplayItemType::e, aSize);            \
   }                                                                          \
                                                                              \
   template <typename T, typename F, typename... Args>                        \
@@ -2200,7 +2158,7 @@ class nsDisplayItem {
     RemoveDisplayItemFromFrame(aBuilder, mFrame);
 
     this->~nsDisplayItem();
-    aBuilder->Destroy(type, this);
+    DisplayListArena::Free(type, this);
   }
 
   /**
@@ -2631,14 +2589,6 @@ class nsDisplayItem {
     return nsRegion();
   }
   /**
-   * @return Some(nscolor) if the item is guaranteed to paint every pixel in its
-   * bounds with the same (possibly translucent) color
-   */
-  virtual Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const {
-    return Nothing();
-  }
-
-  /**
    * Returns true if all layers that can be active should be forced to be
    * active. Requires setting the pref layers.force-active=true.
    */
@@ -3068,8 +3018,7 @@ class nsDisplayListIterator {
  */
 class MOZ_STACK_CLASS nsDisplayListUnlinkingIterator {
  public:
-  explicit nsDisplayListUnlinkingIterator(nsDisplayItem* aNode = nullptr)
-      : mNode(aNode) {
+  explicit nsDisplayListUnlinkingIterator(nsDisplayItem* aNode) : mNode(aNode) {
     Unlink();
   }
 
@@ -3081,6 +3030,10 @@ class MOZ_STACK_CLASS nsDisplayListUnlinkingIterator {
       delete;
   nsDisplayListUnlinkingIterator& operator=(
       const nsDisplayListUnlinkingIterator&) = delete;
+  nsDisplayListUnlinkingIterator& operator=(nsDisplayListUnlinkingIterator&&) =
+      delete;
+
+  nsDisplayListUnlinkingIterator() = default;
 
   ~nsDisplayListUnlinkingIterator() {
     MOZ_ASSERT(!mNode, "Taken display items left unconsumed");
@@ -3112,8 +3065,8 @@ class MOZ_STACK_CLASS nsDisplayListUnlinkingIterator {
     mNext = mNode ? std::exchange(mNode->mNext, nullptr) : nullptr;
   }
 
-  nsDisplayItem* mNode;
-  nsDisplayItem* mNext;
+  nsDisplayItem* mNode = nullptr;
+  nsDisplayItem* mNext = nullptr;
 };
 
 /**
@@ -3668,10 +3621,6 @@ class nsDisplayContainer final : public nsDisplayItem {
   nsRegion GetOpaqueRegion(nsDisplayListBuilder* aBuilder,
                            bool* aSnap) const override;
 
-  Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const override {
-    return Nothing();
-  }
-
   RetainedDisplayList* GetChildren() const override { return &mChildren; }
   RetainedDisplayList* GetSameCoordinateSystemChildren() const override {
     return GetChildren();
@@ -3783,12 +3732,12 @@ class nsDisplayGeneric final : public nsPaintedDisplayItem {
     }
 
     this->~nsDisplayGeneric();
-    aBuilder->Destroy(DisplayItemType::TYPE_GENERIC, this);
+    DisplayListArena::Free(DisplayItemType::TYPE_GENERIC, this);
   }
 
  protected:
   void* operator new(size_t aSize, nsDisplayListBuilder* aBuilder) {
-    return aBuilder->Allocate(aSize, DisplayItemType::TYPE_GENERIC);
+    return DisplayListArena::Allocate(DisplayItemType::TYPE_GENERIC, aSize);
   }
 
   template <typename T, typename F, typename... Args>
@@ -3924,6 +3873,9 @@ class nsDisplayBorder : public nsPaintedDisplayItem {
   }
 
  protected:
+  // Inflates the frame rect by nsCSSRendering::BorderShapePaintOverflow.
+  nsRect CalculateBorderShapeBounds() const;
+
   template <typename T>
   T CalculateBounds(const nsStyleBorder& aStyleBorder) const {
     nsRect borderBounds(ToReferenceFrame(), mFrame->GetSize());
@@ -3932,7 +3884,12 @@ class nsDisplayBorder : public nsPaintedDisplayItem {
       return borderBounds;
     }
 
+    if (!aStyleBorder.mBorderShape.IsNone()) {
+      return T(CalculateBorderShapeBounds());
+    }
+
     nsMargin border = aStyleBorder.GetComputedBorder();
+
     T result;
     if (border.top > 0) {
       result = nsRect(borderBounds.X(), borderBounds.Y(), borderBounds.Width(),
@@ -4018,10 +3975,6 @@ class nsDisplaySolidColor final : public nsPaintedDisplayItem {
       result = GetBounds(aBuilder, aSnap);
     }
     return result;
-  }
-
-  Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const override {
-    return Some(mColor);
   }
 
   nsDisplaySolidColor(nsDisplayListBuilder* aBuilder, nsIFrame* aFrame,
@@ -4190,7 +4143,6 @@ class nsDisplayBackgroundImage : public nsPaintedDisplayItem {
                HitTestState* aState, nsTArray<nsIFrame*>* aOutFrames) override;
   nsRegion GetOpaqueRegion(nsDisplayListBuilder* aBuilder,
                            bool* aSnap) const override;
-  Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const override;
 
   bool CanApplyOpacity(WebRenderLayerManager* aManager,
                        nsDisplayListBuilder* aBuilder) const override;
@@ -4342,7 +4294,6 @@ class nsDisplayThemedBackground : public nsPaintedDisplayItem {
                HitTestState* aState, nsTArray<nsIFrame*>* aOutFrames) override;
   nsRegion GetOpaqueRegion(nsDisplayListBuilder* aBuilder,
                            bool* aSnap) const override;
-  Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const override;
   WebRenderCommandsResult CreateWebRenderCommands(
       wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
       const StackingContextHelper& aSc,
@@ -4450,7 +4401,7 @@ class nsDisplayBackgroundColor : public nsPaintedDisplayItem {
 
   bool HasBackgroundClipText() const {
     MOZ_ASSERT(mHasStyle);
-    return mBottomLayerClip == StyleBackgroundClip::Text;
+    return BackgroundClipIncludesText(mBottomLayerClip);
   }
 
   void Paint(nsDisplayListBuilder* aBuilder, gfxContext* aCtx) override;
@@ -4463,7 +4414,6 @@ class nsDisplayBackgroundColor : public nsPaintedDisplayItem {
       nsDisplayListBuilder* aDisplayListBuilder) override;
   nsRegion GetOpaqueRegion(nsDisplayListBuilder* aBuilder,
                            bool* aSnap) const override;
-  Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const override;
   void HitTest(nsDisplayListBuilder* aBuilder, const nsRect& aRect,
                HitTestState* aState, nsTArray<nsIFrame*>* aOutFrames) override;
   bool CanApplyOpacity(WebRenderLayerManager* aManager,
@@ -4482,6 +4432,10 @@ class nsDisplayBackgroundColor : public nsPaintedDisplayItem {
     }
 
     if (mBottomLayerClip == StyleBackgroundClip::BorderArea) {
+      return false;
+    }
+
+    if (!mFrame->StyleBorder()->mBorderShape.IsNone()) {
       return false;
     }
 
@@ -4888,7 +4842,6 @@ class nsDisplayWrapList : public nsPaintedDisplayItem {
   nsRect GetBounds(nsDisplayListBuilder* aBuilder, bool* aSnap) const override;
   nsRegion GetOpaqueRegion(nsDisplayListBuilder* aBuilder,
                            bool* aSnap) const override;
-  Maybe<nscolor> IsUniform(nsDisplayListBuilder* aBuilder) const override;
 
   /**
    * Try to merge with the other item (which is below us in the display
@@ -5641,25 +5594,49 @@ class nsDisplayStickyPosition final : public nsDisplayOwnLayer {
 
 class nsDisplayViewTransitionCapture final : public nsDisplayOwnLayer {
  public:
+  enum class Kind : uint8_t {
+    // An element with a view-transition-name, other than the document element.
+    Element,
+    // The document element, whose capture covers the snapshot containing
+    // block. It's built by the root scroll frame.
+    Root,
+    // Unlike the other two, not one of the transition's captures: the contents
+    // of an in-process subdocument, captured from its nsSubDocumentFrame in a
+    // paint of its own, so that the embedder can paint the image in place of
+    // the subdocument while its rendering is suppressed. See
+    // ViewTransition::CaptureSubdocumentSnapshotIfNeeded.
+    Subdocument,
+  };
+
   nsDisplayViewTransitionCapture(nsDisplayListBuilder* aBuilder,
                                  nsIFrame* aFrame, nsDisplayList* aList,
-                                 const ActiveScrolledRoot* aASR, bool aIsRoot)
+                                 const ActiveScrolledRoot* aASR, Kind aKind)
       : nsDisplayOwnLayer(aBuilder, aFrame, aList, aASR,
                           ContainerASRType::Constant),
-        mIsRoot(aIsRoot) {
+        mKind(aKind) {
     MOZ_COUNT_CTOR(nsDisplayViewTransitionCapture);
-    // aASR should always be null so ContainerASRType::Constant is correct.
-    MOZ_ASSERT(aASR == nullptr);
+    // aASR is null for element and root captures, so ContainerASRType::Constant
+    // is correct. A subdocument capture uses the ASR its frame is in, which is
+    // correct too since nothing in a subdocument can have an ASR outside it.
+    MOZ_ASSERT(aASR == nullptr || aKind == Kind::Subdocument);
   }
 
   nsDisplayViewTransitionCapture(nsDisplayListBuilder* aBuilder,
                                  const nsDisplayViewTransitionCapture& aOther)
-      : nsDisplayOwnLayer(aBuilder, aOther) {
+      : nsDisplayOwnLayer(aBuilder, aOther), mKind(aOther.mKind) {
     MOZ_COUNT_CTOR(nsDisplayViewTransitionCapture);
   }
 
   MOZ_COUNTED_DTOR_FINAL(nsDisplayViewTransitionCapture)
   NS_DISPLAY_DECL_NAME("VTCapture", TYPE_VT_CAPTURE)
+
+  Kind GetKind() const { return mKind; }
+
+  // Fragments of the same captured inline get merged into a single capture.
+  bool CanMerge(const nsDisplayItem* aItem) const override {
+    return mKind == Kind::Element && HasDifferentFrame(aItem) &&
+           HasSameTypeAndClip(aItem) && HasSameContent(aItem);
+  }
 
   void Paint(nsDisplayListBuilder* aBuilder, gfxContext* aCtx) override {
     GetChildren()->Paint(aBuilder, aCtx,
@@ -5674,7 +5651,40 @@ class nsDisplayViewTransitionCapture final : public nsDisplayOwnLayer {
 
  private:
   NS_DISPLAY_ALLOW_CLONING()
-  bool mIsRoot = false;
+  Kind mKind = Kind::Element;
+};
+
+/**
+ * Paints the snapshot of an in-process subdocument in place of the
+ * subdocument, while the subdocument's rendering is suppressed for a view
+ * transition. Only built when painting with WebRender.
+ */
+class nsDisplayViewTransitionSubdocumentSnapshot final
+    : public nsPaintedDisplayItem {
+ public:
+  // aRect is relative to aFrame.
+  nsDisplayViewTransitionSubdocumentSnapshot(nsDisplayListBuilder* aBuilder,
+                                             nsSubDocumentFrame* aFrame,
+                                             const nsRect& aRect);
+
+  MOZ_COUNTED_DTOR_FINAL(nsDisplayViewTransitionSubdocumentSnapshot)
+  NS_DISPLAY_DECL_NAME("VTSubdocumentSnapshot", TYPE_VT_SUBDOCUMENT_SNAPSHOT)
+
+  nsRect GetBounds(nsDisplayListBuilder* aBuilder, bool* aSnap) const override {
+    *aSnap = false;
+    return mRect + ToReferenceFrame();
+  }
+
+  void Paint(nsDisplayListBuilder* aBuilder, gfxContext* aCtx) override {}
+
+  WebRenderCommandsResult CreateWebRenderCommands(
+      wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+      const StackingContextHelper& aSc,
+      layers::RenderRootStateManager* aManager,
+      nsDisplayListBuilder* aDisplayListBuilder) override;
+
+ private:
+  nsRect mRect;
 };
 
 class nsDisplayFixedPosition : public nsDisplayOwnLayer {
