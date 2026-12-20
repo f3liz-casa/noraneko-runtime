@@ -28,9 +28,23 @@ jobs:
       - id: d
         run: echo "build_date=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
+  sdk:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: macos-sdk.tar.zst
+          key: macos-sdk-27.2
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd /Applications/Xcode_27.2*.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk
+          tar -cf - . | zstd -T0 -q -o "$GITHUB_WORKSPACE/macos-sdk.tar.zst"
+
   build:
     name: ${{ matrix.target }}-aarch64
-    needs: stamp
+    needs: [stamp, sdk]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 355
     strategy:
@@ -40,6 +54,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       ARCH: aarch64
+      SCCACHE_IDLE_TIMEOUT: 0
       MOZ_BUILD_DATE: ${{ needs.stamp.outputs.build_date }}
 
     steps:
@@ -53,6 +68,19 @@ jobs:
           sudo mkswap /swapfile-build >/dev/null
           sudo swapon /swapfile-build
           free -h; df -h /
+
+      - if: matrix.target == 'macos'
+        uses: actions/cache/restore@v4
+        with:
+          path: macos-sdk.tar.zst
+          key: macos-sdk-27.2
+          fail-on-cache-miss: true
+
+      - if: matrix.target == 'macos'
+        run: |
+          mkdir -p "$HOME/.mozbuild/MacOSX27.2.sdk"
+          zstd -dc macos-sdk.tar.zst | tar -xf - -C "$HOME/.mozbuild/MacOSX27.2.sdk"
+          test -f "$HOME/.mozbuild/MacOSX27.2.sdk/SDKSettings.plist"
 
       - name: sccache
         env:
