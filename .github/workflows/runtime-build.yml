@@ -99,8 +99,16 @@ jobs:
             echo "::warning::sccache の bucket が使えないので、cache 無しで焼く"
           fi
 
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/thinlto
+          key: thinlto-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: thinlto-${{ matrix.target }}-
+
       - name: Build and package
         env:
+          THINLTO_CACHE_DIR: ${{ runner.temp }}/thinlto
+          XZ_DEFAULTS: -T0
           SCCACHE_BUCKET: ${{ env.USE_R2 == 'true' && secrets.SCCACHE_BUCKET || '' }}
           SCCACHE_ENDPOINT: ${{ secrets.SCCACHE_ENDPOINT }}
           SCCACHE_REGION: auto
@@ -111,10 +119,17 @@ jobs:
           cd .github/bsys6
           ./bsys6 prepare build package </dev/null
 
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/thinlto
+          key: thinlto-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: sccache stats
         if: always()
         run: |
           sccache --show-stats || true
+          du -sh "$RUNNER_TEMP/thinlto" || true
+          free -h; grep -E '^pswp(in|out) ' /proc/vmstat
           df -h /
 
       - uses: actions/upload-artifact@v4
