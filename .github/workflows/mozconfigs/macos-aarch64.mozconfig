@@ -2,6 +2,11 @@
 
 ac_add_options --with-app-name=noraneko
 ac_add_options --with-app-basename=Noraneko
+# PGO は tests が要る。
+# https://searchfox.org/firefox-release/search?q=intl_compare_against_brokered_complex_line_breaks&path=&case=true&regexp=false
+[ "${PGO:-}" = true ] || ac_add_options --disable-tests
+# 配布物からは package で消えるので、作らない。
+ac_add_options --disable-debug-symbols
 ac_add_options --disable-crashreporter
 ac_add_options --enable-bootstrap
 ac_add_options --enable-rust-simd
@@ -12,6 +17,9 @@ export CC=clang-22
 export CXX=clang++-22
 ac_add_options --enable-linker=lld
 ac_add_options --enable-lto=thin
+if [ -n "${THINLTO_CACHE_DIR:-}" ]; then
+  export LDFLAGS="-Wl,-cache_path_lto,$THINLTO_CACHE_DIR -Wl,--thinlto-cache-policy=cache_size_bytes=1g"
+fi
 
 # Optimization
 ac_add_options --enable-release
