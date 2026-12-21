@@ -129,7 +129,7 @@ async function startWindowsPowerProfiling(iterationIndex) {
           env: {
             MOZ_PROFILER_STARTUP: "1",
             MOZ_PROFILER_STARTUP_FEATURES:
-              "power,nostacksampling,notimerresolutionchange",
+              "power,nostacksampling,winsystemticksampling",
             MOZ_PROFILER_SHUTDOWN: profilePath,
           },
         },
@@ -329,6 +329,14 @@ async function deferBackgroundTasks(context, commands) {
           "moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs"
         );
         await SessionSaver.run();
+      },
+      // Collect and compact the parent's startup garbage now. Without a
+      // settle delay, the startup GCs would otherwise run during the
+      // measurement.
+      "garbage collection": () => {
+        Cu.forceGC();
+        Cu.forceCC();
+        Cu.forceShrinkingGC();
       },
     };
     (async () => {

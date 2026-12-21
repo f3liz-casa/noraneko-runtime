@@ -54,7 +54,9 @@ CARGO_CONFIG_KEYS = {
     "CARGO": _as_str,
     "CARGOFLAGS": _as_args,
     "CARGO_INCREMENTAL": _as_str,
+    "CARGO_PROFILE_DEV_BUILD_OVERRIDE_TRIM_PATHS": _as_str,
     "CARGO_PROFILE_DEV_OPT_LEVEL": _as_str,
+    "CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_TRIM_PATHS": _as_str,
     "CARGO_PROFILE_RELEASE_OPT_LEVEL": _as_str,
     "CC_KNOWN_WRAPPER_CUSTOM": _as_str,
     "DLL_PREFIX": _as_str,
@@ -146,6 +148,11 @@ CARGO_SPEC_FILES = {
     "test": ".cargo-tests-spec.json",
 }
 
+# The Cargo environment adds its own LTO and PGO flags around the computed
+# flags, and Cargo host builds never received `NSPR_CFLAGS`, so these categories
+# are left out of the flags passed to Cargo.
+RUST_EXCLUDED_FLAG_CATEGORIES = ("LTO", "NSPR", "PGO", "PGO_DEFINES")
+
 
 @dataclass
 class CargoCommand:
@@ -157,7 +164,8 @@ class CargoCommand:
     ``RUSTFLAGS`` and to the flags after ``--``. ``lto`` is whether a library
     uses link time optimization in a build that enables it for Rust libraries.
     ``outputs`` are the library or program files Cargo leaves in its target
-    directory, relative to the object directory.
+    directory, relative to the object directory. ``inputs`` are built files the
+    edge reads, relative to the object directory.
     """
 
     kind: str
@@ -165,6 +173,7 @@ class CargoCommand:
     working_directory: str
     names: tuple = ()
     outputs: tuple = ()
+    inputs: tuple = ()
     features: tuple = ()
     cargo_profile_suffix: str = ""
     cargo_crate_type: str = ""
@@ -187,6 +196,10 @@ class CargoCommand:
                 setattr(self, field.name, tuple(getattr(self, field.name)))
 
 
+# Space separated names of the `RUST_TESTS` crates `./mach rusttests` runs.
+TEST_SELECTION_ENV = "MOZ_RUST_TEST_SELECTION"
+
+
 @dataclass
 class CargoInvocation:
     """State that varies per Cargo run and belongs to neither an edge nor configure.
@@ -202,6 +215,7 @@ class CargoInvocation:
     cargo_rustcflags: tuple = ()
     cargo_extra_flags: tuple = ()
     rustc_bootstrap: str = ""
+    test_crates: tuple = ()
 
     @classmethod
     def from_environ(cls, environ):
@@ -215,6 +229,7 @@ class CargoInvocation:
             cargo_rustcflags=tuple(_as_args(environ.get("CARGO_RUSTCFLAGS"))),
             cargo_extra_flags=tuple(_as_args(environ.get("CARGO_EXTRA_FLAGS"))),
             rustc_bootstrap=environ.get("RUSTC_BOOTSTRAP") or "",
+            test_crates=tuple((environ.get(TEST_SELECTION_ENV) or "").split()),
         )
 
 
@@ -491,6 +506,18 @@ def compose_env(
     substs = _cargo_config(substs)
     env = dict(environ)
 
+    library_search_path = {
+        "Linux": ("LD_LIBRARY_PATH", ":"),
+        "WINNT": ("PATH", ";"),
+    }.get(substs.get("OS_ARCH"))
+    if cmd.kind == "test" and library_search_path:
+        # Find native libraries without depending on Cargo's output layout.
+        var, separator = library_search_path
+        libpath = f"{topobjdir}/dist/bin"
+        if existing := env.get(var):
+            libpath += f"{separator}{existing}"
+        env[var] = libpath
+
     # Set both host and target tool variables for every edge. Only Cargo's
     # --target argument is edge specific.
     #
@@ -564,6 +591,10 @@ def compose_env(
         "CARGO_PROFILE_RELEASE_OPT_LEVEL"
     )
     env["CARGO_PROFILE_DEV_OPT_LEVEL"] = substs.get("CARGO_PROFILE_DEV_OPT_LEVEL")
+    for profile in ("RELEASE", "DEV"):
+        key = f"CARGO_PROFILE_{profile}_BUILD_OVERRIDE_TRIM_PATHS"
+        if trim_paths := substs.get(key):
+            env[key] = trim_paths
     env["BINDGEN_EXTRA_CLANG_ARGS"] = " ".join(substs.get("BINDGEN_EXTRA_CLANG_ARGS"))
 
     if coreaudio_sdk := substs.get("MOZ_RUST_COREAUDIO_SDK_PATH"):
@@ -617,13 +648,21 @@ def compose_env(
     return env
 
 
-def _features_arg(cmd):
-    feat = ",".join([*cmd.features, "mozilla-central-workspace-hack"])
-    return ["--features", feat]
+def _features_arg(cmd, workspace_hack=True):
+    features = list(cmd.features)
+    if workspace_hack:
+        features.append("mozilla-central-workspace-hack")
+    return ["--features", ",".join(features)] if features else []
 
 
 def compose_cargo_build_edge_argv(
-    cmd, substs, invocation, timings=False, keep_going=False, single_job=False
+    cmd,
+    substs,
+    invocation,
+    timings=False,
+    keep_going=False,
+    single_job=False,
+    workspace_hack=True,
 ):
     substs = _cargo_config(substs)
     cargo = substs.get("CARGO")
@@ -638,7 +677,7 @@ def compose_cargo_build_edge_argv(
         # Don't stop at the first failure. We want to list all failures together.
         argv.append("--no-fail-fast")
         argv.extend(_subcommand_args(cmd))
-        argv.extend(_features_arg(cmd))
+        argv.extend(_features_arg(cmd, workspace_hack))
         argv.extend(build_flags)
         argv.extend(extra)
         return argv

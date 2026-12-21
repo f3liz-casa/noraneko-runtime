@@ -23,7 +23,6 @@ import kotlinx.coroutines.withContext
 import mozilla.appservices.fxaclient.DeviceConfig as ASDeviceConfig
 import mozilla.appservices.fxaclient.FxaEvent
 import mozilla.appservices.fxaclient.FxaException
-import mozilla.appservices.fxaclient.FxaRustAuthState
 import mozilla.appservices.fxaclient.FxaState
 import mozilla.appservices.syncmanager.DeviceSettings
 import mozilla.components.concept.base.crash.Breadcrumb
@@ -98,7 +97,7 @@ const val MAX_NETWORK_RETRIES = 3
 @Suppress("TooManyFunctions", "LargeClass")
 open class FxaAccountManager(
     private val context: Context,
-    @get:VisibleForTesting val serverConfig: ServerConfig,
+    val serverConfig: ServerConfig,
     private val deviceConfig: DeviceConfig,
     private val syncConfig: SyncConfig?,
     private val applicationScopes: Set<String> = emptySet(),
@@ -294,7 +293,7 @@ open class FxaAccountManager(
             FxaState.Connected,
             FxaState.AuthIssues -> account
             // Bug 2030890 - we may not leave the `FxaState.Authenticating` state.
-            is FxaState.Authenticating if it.initialState == FxaRustAuthState.CONNECTED -> account
+            is FxaState.Authenticating if it.initialState is FxaState.Connected -> account
             else -> null
         }
     }
@@ -304,7 +303,7 @@ open class FxaAccountManager(
         when (it) {
             FxaState.Connected -> account
             // While authenticating from a connected state we should return the account.
-            is FxaState.Authenticating if it.initialState == FxaRustAuthState.CONNECTED -> account
+            is FxaState.Authenticating if it.initialState is FxaState.Connected -> account
             else -> null
         }
     }

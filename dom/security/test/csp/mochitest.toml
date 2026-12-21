@@ -151,6 +151,7 @@ support-files = [
   "file_upgrade_insecure_loopback.html",
   "file_upgrade_insecure_loopback_form.html",
   "file_upgrade_insecure_loopback_server.sjs",
+  "file_upgrade_insecure_multiple_policies_server.sjs",
   "file_report_for_import.css",
   "file_report_for_import.html",
   "file_report_for_import_server.sjs",
@@ -301,7 +302,6 @@ skip-if = [
 
 ["test_blob_uri_blocks_modals.html"]
 skip-if = [
-  "asan", # alert should be blocked by CSP - got false, expected true
   "http2",
   "http3",
   "xorigin",
@@ -384,9 +384,6 @@ skip-if = [
 ["test_bug1452037.html"]
 
 ["test_bug1505412.html"]
-skip-if = [
-  "opt",
-]
 
 ["test_bug1579094.html"]
 
@@ -776,6 +773,12 @@ skip-if = [
 ["test_upgrade_insecure_docwrite_iframe.html"]
 
 ["test_upgrade_insecure_loopback.html"]
+
+["test_upgrade_insecure_multiple_policies.html"]
+skip-if = [
+  "http2",
+  "http3",
+]
 
 ["test_upgrade_insecure_navigation.html"]
 skip-if = [

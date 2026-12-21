@@ -1,4 +1,4 @@
 # ./mach python dom/media/webrtc/third_party_build/loop-ff.py
-libwebrtc updated from /home/apehrson/firefox/firefox/.moz-fast-forward/moz-libwebrtc commit mozpatches on 2026-10-20T11:28:14.527015+00:00.
+libwebrtc updated from /home/bcampen/checkouts/elm/.moz-fast-forward/moz-libwebrtc commit mozpatches on 2026-10-30T00:02:36.503897+00:00.
 # base of lastest vendoring
-2a990ce0cc
+bd3d2d3150

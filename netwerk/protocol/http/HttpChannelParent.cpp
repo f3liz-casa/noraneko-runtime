@@ -26,6 +26,7 @@
 #include "mozilla/dom/ContentProcessManager.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Element.h"
+#include "mozilla/dom/LoadedOriginSet.h"
 #include "mozilla/dom/ServiceWorkerUtils.h"
 #include "mozilla/dom/WindowGlobalParent.h"
 #include "mozilla/ipc/BackgroundUtils.h"
@@ -113,8 +114,7 @@ HttpChannelParent::HttpChannelParent(dom::BrowserParent* iframeEmbedding,
       mCacheNeedFlowControlInitialized(false),
       mNeedFlowControl(true),
       mSuspendedForFlowControl(false),
-      mAfterOnStartRequestBegun(false),
-      mDataSentToChildProcess(false) {
+      mAfterOnStartRequestBegun(false) {
   LOG(("Creating HttpChannelParent [this=%p]\n", this));
 
   // Ensure gHttpHandler is initialized: we need the atom table up and running.
@@ -1089,17 +1089,12 @@ mozilla::ipc::IPCResult HttpChannelParent::RecvDocumentChannelCleanup(
 }
 
 mozilla::ipc::IPCResult HttpChannelParent::RecvRemoveCorsPreflightCacheEntry(
-    nsIURI* uri, const mozilla::ipc::PrincipalInfo& requestingPrincipal,
+    nsIURI* uri, NotNull<nsIPrincipal*> requestingPrincipal,
     const OriginAttributes& originAttributes) {
   if (!uri) {
     return IPC_FAIL_NO_REASON(this);
   }
-  auto principalOrErr = PrincipalInfoToPrincipal(requestingPrincipal);
-  if (NS_WARN_IF(principalOrErr.isErr())) {
-    return IPC_FAIL_NO_REASON(this);
-  }
-  nsCOMPtr<nsIPrincipal> principal = principalOrErr.unwrap();
-  nsCORSListenerProxy::RemoveFromCorsPreflightCache(uri, principal,
+  nsCORSListenerProxy::RemoveFromCorsPreflightCache(uri, requestingPrincipal,
                                                     originAttributes);
   return IPC_OK();
 }
@@ -1251,9 +1246,6 @@ HttpChannelParent::OnStartRequest(nsIRequest* aRequest) {
     httpChannelImpl->GetCacheTokenFetchCount(&args.cacheFetchCount());
     httpChannelImpl->GetCacheTokenExpirationTime(&args.cacheExpirationTime());
     httpChannelImpl->GetProtocolVersion(args.protocolVersion());
-
-    mDataSentToChildProcess = httpChannelImpl->DataSentToChildProcess();
-    args.dataFromSocketProcess() = mDataSentToChildProcess;
   }
 
   // Propagate whether or not conversion should occur from the parent-side
@@ -1296,11 +1288,16 @@ HttpChannelParent::OnStartRequest(nsIRequest* aRequest) {
   chan->GetRedirectCount(&args.redirectCount());
   chan->GetHasHTTPSRR(&args.hasHTTPSRR());
 
-  chan->GetIsProxyUsed(&args.isProxyUsed());
+  (void)chan->GetProxyType(&args.proxyType());
 
   nsCOMPtr<nsILoadInfo> loadInfo = chan->LoadInfo();
   mozilla::ipc::LoadInfoToParentLoadInfoForwarder(loadInfo,
                                                   &args.loadInfoForwarder());
+  if (mEarlyHintPreloaderId) {
+    loadInfo->GetResultPrincipalURI(
+        getter_AddRefs(args.earlyHintResultPrincipalURI()));
+    chan->GetURI(getter_AddRefs(args.earlyHintFinalURI()));
+  }
 
   nsHttpResponseHead* responseHead = chan->GetResponseHead();
   bool useResponseHead = !!responseHead;
@@ -1359,7 +1356,7 @@ HttpChannelParent::OnStartRequest(nsIRequest* aRequest) {
 
   rv = NS_OK;
 
-  nsCOMPtr<nsICacheEntry> altDataSource;
+  nsCOMPtr<nsIInputStream> altDataStream;
   nsCOMPtr<nsICacheInfoChannel> cacheChannel =
       do_QueryInterface(static_cast<nsIChannel*>(mChannel.get()));
   if (cacheChannel) {
@@ -1368,7 +1365,8 @@ HttpChannelParent::OnStartRequest(nsIRequest* aRequest) {
           pref.deliverAltData() ==
               nsICacheInfoChannel::PreferredAlternativeDataDeliveryType::
                   SERIALIZE) {
-        altDataSource = mCacheEntry;
+        (void)cacheChannel->GetAlternativeDataInputStream(
+            getter_AddRefs(altDataStream));
         break;
       }
     }
@@ -1397,7 +1395,7 @@ HttpChannelParent::OnStartRequest(nsIRequest* aRequest) {
     if (!mBgParent->OnStartRequest(
             std::move(newResponseHead), useResponseHead,
             cleanedUpRequest ? cleanedUpRequestHeaders : requestHead->Headers(),
-            args, altDataSource, chan->GetOnStartRequestStartTime())) {
+            args, altDataStream, chan->GetOnStartRequestStartTime())) {
       rv = NS_ERROR_UNEXPECTED;
     }
   }
@@ -1442,14 +1440,6 @@ HttpChannelParent::OnStopRequest(nsIRequest* aRequest, nsresult aStatusCode) {
   // Either IPC channel is closed or background channel
   // is ready to send OnStopRequest.
   MOZ_ASSERT(mIPCClosed || mBgParent);
-
-  if (mDataSentToChildProcess) {
-    if (mIPCClosed || !mBgParent ||
-        !mBgParent->OnConsoleReport(consoleReports)) {
-      return NS_ERROR_UNEXPECTED;
-    }
-    return NS_OK;
-  }
 
   // If we're handling a multi-part stream, then send this directly
   // over PHttpChannel to make synchronization easier.
@@ -1544,11 +1534,6 @@ HttpChannelParent::OnDataAvailable(nsIRequest* aRequest,
        this, aRequest, aOffset, aCount));
   MOZ_ASSERT(NS_IsMainThread());
 
-  if (mDataSentToChildProcess) {
-    uint32_t n;
-    return aInputStream->ReadSegments(NS_DiscardSegment, nullptr, aCount, &n);
-  }
-
   nsresult channelStatus = NS_OK;
   mChannel->GetStatus(&channelStatus);
 
@@ -1628,14 +1613,12 @@ bool HttpChannelParent::NeedFlowControl() {
   // a. pref-out
   // b. the resource is from cache or partial cache
   // c. the resource is small
-  // d. data will be sent from socket process to child process directly
   // Note that we served the cached resource first for partical cache, which is
   // ignored here since we only take the first ODA into consideration.
   if (gHttpHandler->SendWindowSize() == 0 || !httpChannelImpl ||
       httpChannelImpl->IsReadingFromCache() ||
       NS_FAILED(httpChannelImpl->GetContentLength(&contentLength)) ||
-      contentLength < gHttpHandler->SendWindowSize() ||
-      mDataSentToChildProcess) {
+      contentLength < gHttpHandler->SendWindowSize()) {
     mNeedFlowControl = false;
   }
   mCacheNeedFlowControlInitialized = true;
@@ -2034,12 +2017,12 @@ void HttpChannelParent::UpdateAltDataBindingOrigin(HttpBaseChannel* aChannel) {
     if (Manager() && Manager()->Manager()) {
       cp = static_cast<ContentParent*>(Manager()->Manager());
     }
+    // Require the exact origin to have been loaded by this process.
     if (!cp ||
-        !cp->ValidatePrincipal(
-            principal, {ValidatePrincipalOptions::AllowSystemIfLoaded})) {
+        !cp->LoadedOrigins()->Has(principal, LoadedOriginSet::Level::Full)) {
       LOG(
           ("HttpChannelParent::UpdateAltDataBindingOrigin [this=%p] principal "
-           "not valid for the content process",
+           "not loaded by the content process",
            this));
       return;
     }
@@ -2048,13 +2031,21 @@ void HttpChannelParent::UpdateAltDataBindingOrigin(HttpBaseChannel* aChannel) {
   principal->GetOrigin(mAltDataBindingOrigin);
 }
 
-// Records, atomically with the alt-data write, the origin of the principal
-// that produced the alt-data.
-static void RecordAltDataPrincipal(nsICacheEntry* aCacheEntry,
-                                   const nsACString& aOrigin) {
+// Records, atomically with the alt-data write, the remote type of the process
+// and the origin of the principal that produced the alt-data.  The remote type
+// comes from the IPC actor, so the content process cannot choose it.
+static void RecordAltDataBinding(nsICacheEntry* aCacheEntry,
+                                 const nsACString& aOrigin,
+                                 PNeckoParent* aNeckoParent) {
   if (!aCacheEntry) {
     return;
   }
+  aCacheEntry->SetMetaDataElement(
+      "alt-data-from-child",
+      static_cast<ContentParent*>(aNeckoParent->Manager())
+          ->GetRemoteType()
+          .Stringify()
+          .get());
   if (aOrigin.IsEmpty()) {
     // Fail closed: without a known principal, clear any binding so that reads
     // reject this alt-data.
@@ -2080,8 +2071,7 @@ CacheEntryWriteHandleParent::OpenAlternativeOutputStream(
   nsresult rv =
       mCacheEntry->OpenAlternativeOutputStream(type, predictedSize, _retval);
   if (NS_SUCCEEDED(rv)) {
-    mCacheEntry->SetMetaDataElement("alt-data-from-child", "1");
-    RecordAltDataPrincipal(mCacheEntry, mBindingOrigin);
+    RecordAltDataBinding(mCacheEntry, mBindingOrigin, Manager());
   }
   return rv;
 }
@@ -2101,8 +2091,7 @@ nsresult HttpChannelParent::OpenAlternativeOutputStream(
   nsresult rv =
       mCacheEntry->OpenAlternativeOutputStream(type, predictedSize, _retval);
   if (NS_SUCCEEDED(rv)) {
-    mCacheEntry->SetMetaDataElement("alt-data-from-child", "1");
-    RecordAltDataPrincipal(mCacheEntry, mAltDataBindingOrigin);
+    RecordAltDataBinding(mCacheEntry, mAltDataBindingOrigin, Manager());
   }
   return rv;
 }

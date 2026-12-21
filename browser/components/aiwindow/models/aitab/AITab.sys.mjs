@@ -23,12 +23,17 @@ import {
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  A2UI: "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITabStore:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
+  captureThumbnail:
+    "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
+  getImageUrls:
+    "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   ConversationStore:
     "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -52,7 +57,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 ChromeUtils.defineLazyGetter(lazy, "console", () =>
   console.createInstance({
-    prefix: "AITab",
+    logModule: "AITab",
     maxLogLevelPref: "browser.smartwindow.conversation.logLevel",
   })
 );
@@ -107,10 +112,13 @@ const ROOT_ID = "root";
 // JSON Schema dialect the per-component validators declare.
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
-// Total budget (characters) for page text sent to the model, split evenly
-// across the requested tabs so multi-tab requests don't overflow the prompt.
+// Total budget (characters) for the source text sent to the model, shared by
+// the requested tabs and any inline content so multi-tab requests don't
+// overflow the prompt. Sized so that ten long pages still get about 2,500
+// characters each: below that, facts further down a page never reach the
+// model, and above it generation gets slower without the page getting better.
 // Measured after URL tokenization, since URLs only reach the model as tokens.
-const SOURCE_TEXT_BUDGET = 10000;
+const SOURCE_TEXT_BUDGET = 25000;
 // Separator inserted between each page's text in the model prompt.
 const PAGE_BREAK = "\n\n<----- PAGE BREAK ---->\n\n";
 
@@ -118,7 +126,17 @@ export const MAX_AITAB_CONTEXT_TABS = 10;
 
 // Surface properties the browser navigates to or loads. The model may only
 // fill them with URL tokens it was given (see expandSurfaceUrlTokens).
-const LINK_FIELDS = new Set(["href", "image"]);
+const LINK_FIELDS = new Set(["href", "src"]);
+
+/**
+ * @param {string} url
+ * @returns {string|null} The form URLs are compared in when checking a link
+ *   against the ones a conversation has seen, or null when `url` is invalid.
+ */
+function linkKey(url) {
+  return URL.parse(String(url ?? ""))?.href ?? null;
+}
+
 // Nesting limit for walking model output in expandSurfaceUrlTokens. Surfaces
 // are flat adjacency lists, so real ones stay far below this.
 const MAX_EXPAND_RECURSION_DEPTH = 32;
@@ -489,10 +507,8 @@ export class AITab {
       AITab.#checkBindings(AITab.#propsOf(comp), dataModel, comp.id, errors);
     }
 
-    // Bound-array item validation: when an array prop is a { path } binding, its
-    // items live in the data model — which the per-component (literal) schema
-    // can't reach — so resolve the array and validate each item against the
-    // array's item schema from the catalog.
+    // Bound values live in the data model, which the per-component schema
+    // can't reach. Validate bound objects and array items against the catalog.
     const itemCache = new Map();
     for (const comp of components) {
       const compSchema = comp && env.catalog.components[comp.component];
@@ -508,6 +524,34 @@ export class AITab {
         errors,
         itemCache
       );
+    }
+
+    const repeater = roots[0]?.children;
+    if (
+      repeater &&
+      !Array.isArray(repeater) &&
+      typeof repeater.path == "string" &&
+      repeater.path.startsWith("/")
+    ) {
+      const template = components.find(
+        comp => comp?.id === repeater.componentId
+      );
+      const schema = template && env.catalog.components[template.component];
+      const scopes = AITab.#resolvePath(dataModel, repeater.path);
+      if (schema && Array.isArray(scopes)) {
+        for (const [index, scope] of scopes.entries()) {
+          AITab.#checkBoundArrays(
+            schema,
+            AITab.#propsOf(template),
+            env.catalog,
+            dataModel,
+            `${template.id}[${index}]`,
+            errors,
+            itemCache,
+            scope
+          );
+        }
+      }
     }
 
     if (errors.length) {
@@ -705,7 +749,8 @@ export class AITab {
   }
 
   /**
-   * Compile + cache a validator for an array item schema (with catalog `$defs` in scope).
+   * Compile + cache a validator for a bound object or array item schema
+   * (with catalog `$defs` in scope).
    *
    * @param {A2UISchema} itemSchema - Schema each array element must satisfy.
    * @param {A2UICatalog} catalog - The catalog whose `$defs` the item schema may $ref.
@@ -734,6 +779,8 @@ export class AITab {
    * against the array's item schema. Recurses into object properties so nested
    * arrays (e.g. Header.references.items) are covered. Literal arrays are
    * already validated by the per-component validator, so they are skipped here.
+   * Bound objects are validated against the literal object branch.
+   * Relative bindings are validated when a repeater scope is provided.
    *
    * @param {A2UISchema} schema
    * @param {*} value
@@ -742,6 +789,7 @@ export class AITab {
    * @param {string} where
    * @param {ValidationError[]} errors
    * @param {Map<string, SchemaValidator>} cache
+   * @param {*} [scope] - Data for the current repeater item.
    */
   static #checkBoundArrays(
     schema,
@@ -750,21 +798,56 @@ export class AITab {
     dataModel,
     where,
     errors,
-    cache
+    cache,
+    scope = undefined
   ) {
     schema = AITab.#resolveDef(schema, catalog);
     if (!schema || value == null) {
       return;
     }
     if (Array.isArray(schema.oneOf)) {
+      const isBinding = AITab.#isBinding(value);
+      const isAbsolute = isBinding && value.path.startsWith("/");
+      if (scope !== undefined && isAbsolute) {
+        return;
+      }
+      const canResolveBinding =
+        isBinding && (isAbsolute || scope !== undefined);
+      const boundValue = canResolveBinding
+        ? AITab.#resolvePath(
+            isAbsolute ? dataModel : scope,
+            isAbsolute ? value.path : `/${value.path}`
+          )
+        : undefined;
+      if (canResolveBinding && !isAbsolute && boundValue === undefined) {
+        errors.push({
+          message: `${where}: binding path "${value.path}" not found in repeater item`,
+        });
+        return;
+      }
+      const objectBranch = schema.oneOf.find(
+        s =>
+          s?.$ref !== "#/$defs/DataBinding" &&
+          AITab.#resolveDef(s, catalog)?.type === "object"
+      );
+      if (objectBranch && canResolveBinding) {
+        if (boundValue !== undefined) {
+          const validator = AITab.#itemValidator(objectBranch, catalog, cache);
+          const { valid, errors: objectErrors } =
+            validator.validate(boundValue);
+          if (!valid) {
+            for (const error of objectErrors) {
+              errors.push({ ...error, dataPath: value.path });
+            }
+          }
+        }
+        return;
+      }
       const arrayBranch = schema.oneOf.find(
         s => s && s.type === "array" && s.items
       );
-      if (arrayBranch && AITab.#isBinding(value)) {
-        if (!value.path.startsWith("/")) {
-          return; // relative paths aren't resolvable from the root here
-        }
-        const arr = AITab.#resolvePath(dataModel, value.path);
+      if (arrayBranch && canResolveBinding) {
+        const arr = boundValue;
         if (arr === undefined) {
           return; // missing path already reported by #checkBindings
         }
@@ -797,7 +880,8 @@ export class AITab {
             dataModel,
             `${where}/${k}`,
             errors,
-            cache
+            cache,
+            scope
           );
         }
       }
@@ -869,12 +953,13 @@ export class AITab {
    *   on. Cut to MAX_INSTRUCTION_CHARS.
    * @param {string} [options.rawContent] - Content supplied inline rather than
    *   fetched, appended to the source text as its own PAGE_BREAK section.
-   *   Shares the same source-text budget as the pages.
+   *   Shares the source-text budget with the pages.
    * @param {string} [options.modifySlug] - Slug of the stored page to revise.
    * @param {string} [options.modifyInstructions] - What to change about it.
    *   Cut to MAX_INSTRUCTION_CHARS.
    * @param {string} [options.howInitiated] - How the generation was requested,
-   *   for telemetry: tab_list, tab_group, chat, chat_followup or refresh.
+   *   for telemetry: tab_list, tab_group, fxms, chat, chat_followup or
+   *   refresh.
    * @param {AbortSignal} [options.signal] - Cancels the generation. Checked at
    *   every await boundary here and in #generateStructuredSurface, and passed to
    *   the page extractions so they can be torn down early.
@@ -1002,7 +1087,7 @@ export class AITab {
     if (sources.error) {
       return sources;
     }
-    const { urlsUsed, sourceText } = sources;
+    const { urlsUsed, readUrls, sourceText } = sources;
 
     const focusText = AITab.#capped(focus);
 
@@ -1021,6 +1106,9 @@ export class AITab {
       focus: focusText,
       modifyInstructions: instructions,
       priorConversation: prior?.conversation,
+      allowedLinks: conversation?.securityProperties.untrustedInput
+        ? AITab.#allowedLinks({ conversation, readUrls, prior })
+        : null,
       signal,
       stats,
     });
@@ -1063,6 +1151,11 @@ export class AITab {
         lazy.console.error(`Could not save tool conversation: ${error}`)
       );
 
+    // A revision keeps its previous sources even if this turn adds none.
+    const pageSources = AITab.#mergeSources(
+      prior?.page.context?.urlsUsed,
+      urlsUsed
+    );
     // Fill in link-item favicons from Places, before the surface is linked or
     // stored.
     await AITab.#hydrateFavicons(structured.surface, signal);
@@ -1089,14 +1182,59 @@ export class AITab {
       howCreated: "chat",
       context: {
         creationPrompt: prior?.page.context?.creationPrompt || focusText,
-        // A revision keeps the sources the page was already built from: the
-        // turn that asked for it may have brought no URLs of its own.
-        urlsUsed: AITab.#mergeSources(prior?.page.context?.urlsUsed, urlsUsed),
+        urlsUsed: pageSources,
         relevantMemories: [],
       },
     };
 
     return { metadata, surface: structured.surface };
+  }
+
+  /**
+   * The URLs a generated page may link to: those the chat has seen, its
+   * search results and @mentions, the pages read for this turn, and, for a
+   * revision, the links already on the page.
+   *
+   * @param {object} options
+   * @param {ChatConversation} options.conversation - The chat asking for the
+   *   page.
+   * @param {string[]} options.readUrls - Pages read for this turn.
+   * @param {{page: object, conversation: Conversation}|null} options.prior -
+   *   The page being revised, from #loadPageToModify.
+   * @returns {Set<string>} Normalized URLs (see linkKey).
+   */
+  static #allowedLinks({ conversation, readUrls, prior }) {
+    const urls = [
+      ...(conversation?.seenUrls ?? []),
+      ...(conversation?.serpUrlsForAnonymousFetch ?? []),
+      ...(conversation?.getAllMentionURLs() ?? []),
+      ...readUrls,
+      ...AITab.#linkedUrls(prior?.page.components?.surface),
+    ];
+    return new Set(urls.map(linkKey).filter(Boolean));
+  }
+
+  /**
+   * The `href` values in a surface, including those in its data model.
+   *
+   * @param {any} value - A surface, or a value nested in one.
+   * @param {number} [recursionDepth] - Nesting level of `value`; callers
+   *   leave it unset.
+   * @returns {string[]}
+   */
+  static #linkedUrls(value, recursionDepth = 0) {
+    if (
+      !value ||
+      typeof value != "object" ||
+      recursionDepth > MAX_EXPAND_RECURSION_DEPTH
+    ) {
+      return [];
+    }
+    return Object.entries(value).flatMap(([key, sub]) =>
+      key == "href" && typeof sub == "string"
+        ? [sub]
+        : AITab.#linkedUrls(sub, recursionDepth + 1)
+    );
   }
 
   /**
@@ -1143,6 +1281,45 @@ export class AITab {
   }
 
   /**
+   * The length of `text` once its URLs are tokenized, which is the length the
+   * source-text budget is measured in.
+   *
+   * @param {string} text
+   * @returns {number}
+   */
+  static #tokenizedLength(text) {
+    // Measures token lengths only, as in #truncateToBudget.
+    return new UrlTokenizer().tokenizeText(text).length;
+  }
+
+  /**
+   * Share `budget` among sections of the given lengths. A section shorter
+   * than an even share keeps all of its text, and what it leaves over is
+   * shared among the longer ones, so a short or unreadable page doesn't hold
+   * budget that a long page is cut for.
+   *
+   * @param {number[]} lengths - Each section's length, in the order the
+   *   sections are sent.
+   * @param {number} budget
+   * @returns {number[]} Each section's share, in the same order.
+   */
+  static shareBudget(lengths, budget) {
+    const shares = new Array(lengths.length).fill(0);
+    const shortestFirst = lengths
+      .map((_, index) => index)
+      .sort((a, b) => lengths[a] - lengths[b]);
+    let remaining = budget;
+    for (const [position, index] of shortestFirst.entries()) {
+      const evenShare = Math.floor(
+        remaining / (shortestFirst.length - position)
+      );
+      shares[index] = Math.min(lengths[index], evenShare);
+      remaining -= shares[index];
+    }
+    return shares;
+  }
+
+  /**
    * Read the material a surface is composed from: the readable text of each
    * requested URL, plus any content handed over inline, laid out as the
    * prompt's source sections and separated by PAGE_BREAK.
@@ -1153,9 +1330,10 @@ export class AITab {
    * @param {ChatConversation} options.conversation - Gates each URL's access
    *   check, so a page the chat may not read contributes nothing.
    * @param {AbortSignal} [options.signal] - Cancels the extractions.
-   * @returns {Promise<{urlsUsed: AITabSource[], sourceText: string}
-   *   |{error: string}>} The sources in the order requested and the text for
-   *   the prompt, or a description of why there is nothing to build from.
+   * @returns {Promise<{urlsUsed: AITabSource[], readUrls: string[],
+   *   sourceText: string}|{error: string}>} The sources in the order
+   *   requested, the URLs among them that could be read, and the text for the
+   *   prompt, or a description of why there is nothing to build from.
    */
   static async #collectSources({ urls, rawText, conversation, signal }) {
     // Pull the readable content for each requested URL (order-aligned with
@@ -1172,10 +1350,11 @@ export class AITab {
         return CANCELED_RESULT;
       }
 
-      // Nothing readable: report it instead of generating a page whose only
-      // source material is the refusal. A partial read still generates, from
-      // whichever URLs were allowed.
-      if (!contents.some(result => result.ok)) {
+      // Nothing readable and no inline content: report it instead of
+      // generating a page whose only source material is the refusal. A
+      // partial read, or inline content alongside unreadable pages, still
+      // generates from what is there.
+      if (!rawText && !contents.some(result => result.ok)) {
         return {
           error: "none of the requested pages could be read",
           code: "pages_unreadable",
@@ -1183,12 +1362,17 @@ export class AITab {
       }
     }
 
-    // Split the source-text budget evenly across the sections the prompt will
-    // carry — one per requested tab, plus one for inline content — so the model
-    // prompt stays bounded no matter how many tabs are included. A modification
-    // can bring neither, in which case there is nothing to budget.
-    const sections = urls.length + (rawText ? 1 : 0);
-    const perTabBudget = Math.floor(SOURCE_TEXT_BUDGET / (sections || 1));
+    // Share the source-text budget among the sections the prompt will carry —
+    // one per requested tab, plus one for inline content — so the model prompt
+    // stays bounded no matter how many tabs are included. A modification can
+    // bring neither, in which case there is nothing to budget.
+    const texts = urls.map((url, index) => contents[index]?.content ?? "");
+    const budgets = AITab.shareBudget(
+      [...texts, ...(rawText ? [rawText] : [])].map(text =>
+        AITab.#tokenizedLength(text)
+      ),
+      SOURCE_TEXT_BUDGET
+    );
 
     /** @type {AITabSource[]} */
     const urlsUsed = [];
@@ -1197,7 +1381,7 @@ export class AITab {
       // Prefer the open tab's title for the heading; fall back to the URL.
       const tab = lazy.GetPageContent.getTabWithURL(url);
       const heading = tab?.label || url;
-      const text = contents[index]?.content ?? "";
+      const text = texts[index];
       // Best-effort og:image lookup ("" when none cached), gated on the same
       // access-control decision as the page text so a refused URL leaks no
       // image either.
@@ -1214,7 +1398,7 @@ export class AITab {
 
       // Trim each page's text to its share of the budget before sending to the
       // model.
-      const budgetedText = AITab.#truncateToBudget(text, perTabBudget);
+      const budgetedText = AITab.#truncateToBudget(text, budgets[index]);
       const headLines = [`## ${heading}`, `URL: ${url}`];
       // Omit the Image: line when absent so the model never echoes an empty
       // value.
@@ -1230,11 +1414,15 @@ export class AITab {
 
     if (rawText) {
       sourceParts.push(
-        `${RAW_CONTENT_HEADING}\n\n${AITab.#truncateToBudget(rawText, perTabBudget)}`
+        `${RAW_CONTENT_HEADING}\n\n${AITab.#truncateToBudget(rawText, budgets.at(-1))}`
       );
     }
 
-    return { urlsUsed, sourceText: sourceParts.join(PAGE_BREAK) };
+    return {
+      urlsUsed,
+      readUrls: urls.filter((url, index) => contents[index]?.ok),
+      sourceText: sourceParts.join(PAGE_BREAK),
+    };
   }
 
   /**
@@ -1368,6 +1556,45 @@ export class AITab {
     };
     visit(ROOT_ID);
     return JSON.stringify(used);
+  }
+
+  /**
+   * Prepare thumbnails for the images selected in a saved page.
+   *
+   * @param {A2UISurface} surface - Saved page surface.
+   * @param {AITabSource[]} sources - Sources with preview URLs.
+   */
+  static async capturePageThumbnails(surface, sources) {
+    if (!sources.some(source => source?.imageUrl)) {
+      return;
+    }
+
+    const page = new lazy.A2UI(surface).toUI();
+    const imageUrls = AITab.getSourceImageUrls(
+      lazy.getImageUrls(page),
+      sources
+    );
+    await Promise.all(Array.from(imageUrls, url => lazy.captureThumbnail(url)));
+  }
+
+  /**
+   * @param {Set<string>} imageUrls - Image URLs selected in the generated page.
+   * @param {AITabSource[]} [sources] - Page sources with collected previews.
+   * @returns {Set<string>} Selected HTTP(S) previews from those sources.
+   */
+  static getSourceImageUrls(imageUrls, sources) {
+    const sourceImageUrls = new Set();
+    if (!imageUrls.size || !Array.isArray(sources)) {
+      return sourceImageUrls;
+    }
+
+    for (const source of sources) {
+      const imageUrl = source?.imageUrl;
+      if (imageUrls.has(imageUrl) && lazy.isAllowedURLProtocol(imageUrl)) {
+        sourceImageUrls.add(imageUrl);
+      }
+    }
+    return sourceImageUrls;
   }
 
   /**
@@ -1516,18 +1743,31 @@ export class AITab {
   /**
    * Expand the URL tokens in a parsed model surface back into full URLs.
    * Tokens inside free text are expanded, or removed when hallucinated. Link
-   * fields (see LINK_FIELDS) must hold exactly one known token; an item whose
-   * `href` does not is dropped, and any other invalid link field is removed,
+   * fields (see LINK_FIELDS) must hold exactly one known token; an object whose
+   * `href` or `src` does not is dropped,
    * so a URL the model was never given can't become a link or image.
+   *
+   * When `allowedLinks` is given, an `href` must also be one of them.
    *
    * @param {any} value - A parsed surface, or a value nested in one.
    * @param {UrlTokenizer} urlTokenizer - The tokenizer used for the prompt.
+   * @param {Set<string>|null} [allowedLinks] - Normalized URLs (see
+   *   linkKey) an `href` may point to; an item linking anywhere else is
+   *   dropped. Null allows any URL the prompt contained.
    * @param {number} [recursionDepth] - Nesting level of `value`; callers
    *   leave it unset.
+   * @param {WeakMap<object, object>} [expandedObjects] - Original objects
+   *   mapped to their filtered copies; callers leave it unset.
    * @returns {any} A detokenized copy, or undefined when `value` is dropped or
    *   nested deeper than MAX_EXPAND_RECURSION_DEPTH.
    */
-  static expandSurfaceUrlTokens(value, urlTokenizer, recursionDepth = 0) {
+  static expandSurfaceUrlTokens(
+    value,
+    urlTokenizer,
+    allowedLinks = null,
+    recursionDepth = 0,
+    expandedObjects = new WeakMap()
+  ) {
     if (typeof value == "string") {
       return stripUnresolvedUrlTokens(
         expandUrlTokens(value, urlTokenizer.tokenToUrl)
@@ -1537,11 +1777,19 @@ export class AITab {
       return undefined;
     }
     if (Array.isArray(value)) {
-      return value
+      const result = value
         .map(item =>
-          AITab.expandSurfaceUrlTokens(item, urlTokenizer, recursionDepth + 1)
+          AITab.expandSurfaceUrlTokens(
+            item,
+            urlTokenizer,
+            allowedLinks,
+            recursionDepth + 1,
+            expandedObjects
+          )
         )
         .filter(item => item !== undefined);
+      expandedObjects.set(value, result);
+      return result;
     }
     if (!value || typeof value != "object") {
       return value;
@@ -1550,9 +1798,18 @@ export class AITab {
     for (const [key, sub] of Object.entries(value)) {
       if (LINK_FIELDS.has(key)) {
         const url = urlTokenizer.resolveExactToken(sub);
+        if (
+          key == "href" &&
+          url &&
+          allowedLinks &&
+          !allowedLinks.has(linkKey(url))
+        ) {
+          lazy.console.warn("dropping item with unseen link", url);
+          return undefined;
+        }
         if (url) {
           result[key] = url;
-        } else if (key == "href") {
+        } else {
           lazy.console.warn("dropping item with unknown link", sub);
           return undefined;
         }
@@ -1561,13 +1818,314 @@ export class AITab {
       const expanded = AITab.expandSurfaceUrlTokens(
         sub,
         urlTokenizer,
-        recursionDepth + 1
+        allowedLinks,
+        recursionDepth + 1,
+        expandedObjects
       );
       if (expanded !== undefined) {
         result[key] = expanded;
       }
     }
+
+    expandedObjects.set(value, result);
+
+    if (recursionDepth === 0 && Array.isArray(result.components)) {
+      AITab.#removeFilteredBindings(value, result, expandedObjects);
+    }
+
     return result;
+  }
+
+  /**
+   * Rewrite shapes models commonly emit that the catalog rejects but whose
+   * meaning is unambiguous, or that a default covers, so buildSurface can
+   * accept the page.
+   *
+   * @param {A2UISurface} surface - Modified in place.
+   * @returns {A2UISurface} `surface`.
+   */
+  static repairValidations(surface) {
+    AITab.inlineListGroupItems(surface);
+    return AITab.fillTextBlockImagePositions(surface);
+  }
+
+  /**
+   * Give each TextBlock with an image but a missing or invalid
+   * `image_position` the side opposite the TextBlock with an image before it,
+   * in page order. The catalog requires the side so the model alternates
+   * them, but getting it wrong should not cost the user the page.
+   *
+   * @param {A2UISurface} surface - Modified in place.
+   * @returns {A2UISurface} `surface`.
+   */
+  static fillTextBlockImagePositions(surface) {
+    const components = surface?.components;
+    if (!Array.isArray(components)) {
+      return surface;
+    }
+    const children = components.find(
+      component => component?.id === ROOT_ID
+    )?.children;
+    const pageOrder = Array.isArray(children) ? children : [];
+    const rank = ({ id }) => {
+      const index = pageOrder.indexOf(id);
+      return index < 0 ? pageOrder.length : index;
+    };
+    const textBlocks = components
+      .filter(component => component?.component == "TextBlock")
+      .sort((a, b) => rank(a) - rank(b));
+
+    let previous = null;
+    for (const textBlock of textBlocks) {
+      if (!Object.hasOwn(textBlock, "image")) {
+        continue;
+      }
+      const given = textBlock.image_position;
+      if (given != "left" && given != "right") {
+        textBlock.image_position = previous == "left" ? "right" : "left";
+        lazy.console.warn(
+          `TextBlock "${textBlock.id}" has image_position ${JSON.stringify(given)}, using ${textBlock.image_position}`
+        );
+      }
+      previous = textBlock.image_position;
+    }
+    return surface;
+  }
+
+  /**
+   * Replace each List group's `items` binding with a copy of the array it
+   * points to, whether the groups are literal or bound into the data model.
+   * Models carry the catalog's preference for bindings into ListGroup.items,
+   * the one content array the catalog requires to be literal. A binding that
+   * does not resolve to an array is left for validation to reject.
+   *
+   * @param {A2UISurface} surface - Modified in place.
+   * @returns {A2UISurface} `surface`.
+   */
+  static inlineListGroupItems(surface) {
+    const components = surface?.components;
+    if (!Array.isArray(components)) {
+      return surface;
+    }
+    const dataModel = surface.dataModel ?? {};
+    for (const comp of components) {
+      if (comp?.component != "List") {
+        continue;
+      }
+      let groups = comp.groups;
+      if (AITab.#isBinding(groups) && groups.path.startsWith("/")) {
+        groups = AITab.#resolvePath(dataModel, groups.path);
+      }
+      if (!Array.isArray(groups)) {
+        continue;
+      }
+      for (const group of groups) {
+        const items = group?.items;
+        if (!AITab.#isBinding(items) || !items.path.startsWith("/")) {
+          continue;
+        }
+        const resolved = AITab.#resolvePath(dataModel, items.path);
+        if (Array.isArray(resolved)) {
+          lazy.console.warn(
+            `inlining List "${comp.id}" group items bound to "${items.path}"`
+          );
+          group.items = structuredClone(resolved);
+        }
+      }
+    }
+    return surface;
+  }
+
+  /**
+   * Remove bindings whose targets existed before filtering and disappeared
+   * because they, or an ancestor object, contained an unresolved URL token
+   * or a link outside the allowed set.
+   *
+   * @param {A2UISurface} original
+   * @param {A2UISurface} surface - Filtered surface, updated in place.
+   * @param {WeakMap<object, object>} expandedObjects
+   */
+  static #removeFilteredBindings(original, surface, expandedObjects) {
+    surface.components = surface.components.map(
+      component =>
+        AITab.#cleanFilteredBindings(
+          component,
+          original.dataModel,
+          surface.dataModel
+        ).value
+    );
+
+    const root = surface.components.find(
+      component => component?.id === ROOT_ID
+    );
+    const repeater = root?.children;
+    const hasAbsoluteRepeaterPath =
+      repeater &&
+      !Array.isArray(repeater) &&
+      typeof repeater.path == "string" &&
+      repeater.path.startsWith("/");
+
+    if (!hasAbsoluteRepeaterPath) {
+      return;
+    }
+
+    const template = surface.components.find(
+      component => component?.id === repeater.componentId
+    );
+    const originalScopes = AITab.#resolvePath(
+      original.dataModel,
+      repeater.path
+    );
+    const filteredScopes = AITab.#resolvePath(surface.dataModel, repeater.path);
+    const canCompareRepeaterScopes =
+      template !== undefined &&
+      Array.isArray(originalScopes) &&
+      Array.isArray(filteredScopes);
+
+    if (!canCompareRepeaterScopes) {
+      return;
+    }
+
+    // Filtering can remove whole repeater items, so pair scopes by identity.
+    const originalByFiltered = new Map(
+      originalScopes.map(scope => [expandedObjects.get(scope) ?? scope, scope])
+    );
+
+    const cleanedInstances = filteredScopes.map((scope, index) =>
+      AITab.#cleanFilteredBindings(
+        template,
+        original.dataModel,
+        surface.dataModel,
+        {
+          original: originalByFiltered.get(scope),
+          filtered: scope,
+          path: `${repeater.path}/${index}`,
+        }
+      )
+    );
+    const hasFilteredRelativeBindings = cleanedInstances.some(
+      instance => instance.removedBinding
+    );
+
+    if (!hasFilteredRelativeBindings) {
+      return;
+    }
+
+    AITab.#replaceRepeaterWithInstances(
+      surface,
+      root,
+      template,
+      cleanedInstances.map(instance => instance.value)
+    );
+  }
+
+  /**
+   * Copy component properties, removing bindings whose targets were filtered.
+   * Scoped relative bindings become absolute so each copy can stand alone.
+   *
+   * @param {*} value
+   * @param {A2UIDataModel} originalDataModel
+   * @param {A2UIDataModel} filteredDataModel
+   * @param {{ original: *, filtered: *, path: string } | null} [scope]
+   * @returns {{ value: *, removedBinding: boolean }}
+   */
+  static #cleanFilteredBindings(
+    value,
+    originalDataModel,
+    filteredDataModel,
+    scope = null
+  ) {
+    if (AITab.#isBinding(value)) {
+      const absolute = value.path.startsWith("/");
+      const canResolveBinding = absolute || scope !== null;
+
+      if (!canResolveBinding) {
+        return { value, removedBinding: false };
+      }
+
+      const path = absolute ? value.path : `/${value.path}`;
+      const before = AITab.#resolvePath(
+        absolute ? originalDataModel : scope.original,
+        path
+      );
+      const after = AITab.#resolvePath(
+        absolute ? filteredDataModel : scope.filtered,
+        path
+      );
+      const targetWasFiltered = before !== undefined && after === undefined;
+
+      if (targetWasFiltered) {
+        return { value: undefined, removedBinding: true };
+      }
+
+      return {
+        value: absolute ? value : { path: `${scope.path}/${value.path}` },
+        removedBinding: false,
+      };
+    }
+
+    const hasNestedProperties = value !== null && typeof value == "object";
+
+    if (!hasNestedProperties) {
+      return { value, removedBinding: false };
+    }
+
+    const entries = [];
+    let removedBinding = false;
+
+    for (const [key, sub] of Object.entries(value)) {
+      const cleaned = AITab.#cleanFilteredBindings(
+        sub,
+        originalDataModel,
+        filteredDataModel,
+        scope
+      );
+
+      removedBinding ||= cleaned.removedBinding;
+
+      if (cleaned.value !== undefined) {
+        entries.push([key, cleaned.value]);
+      }
+    }
+
+    return {
+      value: Array.isArray(value)
+        ? entries.map(([, item]) => item)
+        : Object.fromEntries(entries),
+      removedBinding,
+    };
+  }
+
+  /**
+   * Replace a shared repeater template with independently bound components.
+   *
+   * @param {A2UISurface} surface
+   * @param {A2UIComponent} root
+   * @param {A2UIComponent} template
+   * @param {A2UIComponent[]} instances
+   */
+  static #replaceRepeaterWithInstances(surface, root, template, instances) {
+    const ids = new Set(surface.components.map(component => component?.id));
+
+    for (const [index, instance] of instances.entries()) {
+      if (index === 0) {
+        continue;
+      }
+
+      let id = `${template.id}-${index}`;
+
+      while (ids.has(id)) {
+        id += "-";
+      }
+
+      ids.add(id);
+      instance.id = id;
+    }
+
+    root.children = instances.map(instance => instance.id);
+    surface.components = surface.components.flatMap(component =>
+      component === template ? instances : [component]
+    );
   }
 
   /**
@@ -1652,6 +2210,8 @@ export class AITab {
    *   surface `priorConversation` already produced.
    * @param {Conversation} [options.priorConversation] The conversation to
    *   continue; a fresh one is built when there is none.
+   * @param {Set<string>|null} options.allowedLinks URLs the surface may link
+   *   to, as expandSurfaceUrlTokens takes them.
    * @param {AbortSignal} [options.signal] - Cancels the generation.
    * @param {{charsRead: number, charsOut: number}} options.stats - Filled in
    *   with the characters sent to and received from the model.
@@ -1663,6 +2223,7 @@ export class AITab {
     focus,
     modifyInstructions,
     priorConversation,
+    allowedLinks,
     signal,
     stats,
   }) {
@@ -1726,12 +2287,15 @@ export class AITab {
       }
 
       stats.charsRead = charsRead;
-      // The signal is deliberately not forwarded to run(): an AbortSignal
-      // cannot be structured-cloned to the engine actor, so the model call can
-      // only be abandoned once it resolves.
+      // An AbortSignal cannot be structured-cloned to the engine actor.
+      // We pass it between functions in the calling process to identify
+      // when it's aborted. When that happens, the engine sends a
+      // cancellation message with a request ID so the backend
+      // aborts the HTTP request to the model.
       const response = await conversation.run({
         args,
         token: await lazy.AuthProvider.getToken(),
+        signal,
       });
 
       if (signal?.aborted) {
@@ -1768,7 +2332,9 @@ export class AITab {
         };
       }
 
-      const surface = AITab.expandSurfaceUrlTokens(parsed, urlTokenizer);
+      const surface = AITab.repairValidations(
+        AITab.expandSurfaceUrlTokens(parsed, urlTokenizer, allowedLinks)
+      );
 
       const result = AITab.buildSurface(surface, env);
       if (!result.ok) {
@@ -1788,6 +2354,9 @@ export class AITab {
       lazy.console.debug("structured surface validated successfully");
       return { surface: result.surface, conversation };
     } catch (error) {
+      if (signal?.aborted) {
+        return CANCELED_RESULT;
+      }
       lazy.console.error("structured generation failed", error);
       return {
         error: `page generation failed: ${error?.message ?? error}`,

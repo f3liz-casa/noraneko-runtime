@@ -334,20 +334,10 @@
     "dark": "{Theme$button/text/color/muted/active}",
     "forcedColors": "{Theme$button/text/color/ghost/active}"
   },
-  "button/text/color/menu/disabled": {
-    "light": "{Theme$button/text/color/ghost/disabled}",
-    "dark": "{Theme$button/text/color/disabled}",
-    "forcedColors": "{Theme$button/text/color/disabled}"
-  },
-  "button/text/color/menu/hover": {
-    "light": "{Theme$button/text/color/ghost/hover}",
-    "dark": "{Theme$button/text/color/hover}",
-    "forcedColors": "-moz-menuhovertext"
-  },
-  "button/text/color/menu/selected": {
-    "light": "{Theme$button/text/color/ghost/selected}",
-    "dark": "{Theme$button/text/color/selected}",
-    "forcedColors": "{Theme$button/text/color/primary/selected}"
+  "button/text/color/menu": {
+    "light": "{Theme$button/text/color/ghost}",
+    "dark": "{Theme$button/text/color/ghost}",
+    "forcedColors": "MenuText"
   },
   "button/text/color/primary": {
     "light": "{Colors$color/white}",
@@ -411,8 +401,23 @@
   },
   "button/text/color/menu/active": {
     "light": "{Theme$button/text/color/ghost/active}",
-    "dark": "{Theme$button/text/color/active}",
-    "forcedColors": "transparent"
+    "dark": "{Theme$button/text/color/ghost/active}",
+    "forcedColors": "{Theme$button/text/color/menu/hover}"
+  },
+  "button/text/color/menu/disabled": {
+    "light": "{Theme$button/text/color/ghost/disabled}",
+    "dark": "{Theme$button/text/color/ghost/disabled}",
+    "forcedColors": "{Theme$button/text/color/disabled}"
+  },
+  "button/text/color/menu/hover": {
+    "light": "{Theme$button/text/color/ghost/hover}",
+    "dark": "{Theme$button/text/color/ghost/hover}",
+    "forcedColors": "-moz-menuhovertext"
+  },
+  "button/text/color/menu/selected": {
+    "light": "{Theme$button/text/color/ghost/selected}",
+    "dark": "{Theme$button/text/color/ghost/selected}",
+    "forcedColors": "{Theme$button/text/color/primary/selected}"
   },
   "card/header/background/color": {
     "light": "{Theme$button/background/color}",
@@ -828,126 +833,6 @@
     "light": "{Theme$toolbox/text/color}",
     "dark": "{Theme$toolbox/text/color}",
     "forcedColors": "{Theme$toolbox/text/color}"
-  },
-  "tab/group/blue": {
-    "light": "{Colors$color/blue/50}",
-    "dark": "{Colors$color/blue/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/blue/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/blue/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/blue/hover": {
-    "light": "{Colors$color/blue/60}",
-    "dark": "{Colors$color/blue/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/purple": {
-    "light": "{Colors$color/purple/50}",
-    "dark": "{Colors$color/purple/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/purple/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/purple/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/purple/hover": {
-    "light": "{Colors$color/purple/60}",
-    "dark": "{Colors$color/purple/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/cyan": {
-    "light": "{Colors$color/cyan/50}",
-    "dark": "{Colors$color/cyan/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/cyan/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/cyan/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/cyan/hover": {
-    "light": "{Colors$color/cyan/60}",
-    "dark": "{Colors$color/cyan/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/orange": {
-    "light": "{Colors$color/orange/50}",
-    "dark": "{Colors$color/orange/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/orange/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/orange/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/orange/hover": {
-    "light": "{Colors$color/orange/60}",
-    "dark": "{Colors$color/orange/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/yellow": {
-    "light": "{Colors$color/yellow/50}",
-    "dark": "{Colors$color/yellow/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/yellow/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/yellow/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/yellow/hover": {
-    "light": "{Colors$color/yellow/60}",
-    "dark": "{Colors$color/yellow/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/pink": {
-    "light": "{Colors$color/pink/50}",
-    "dark": "{Colors$color/pink/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/pink/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/pink/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/pink/hover": {
-    "light": "{Colors$color/pink/60}",
-    "dark": "{Colors$color/pink/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/green": {
-    "light": "{Colors$color/green/50}",
-    "dark": "{Colors$color/green/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/green/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/green/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/green/hover": {
-    "light": "{Colors$color/green/60}",
-    "dark": "{Colors$color/green/40}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/red": {
-    "light": "{Colors$color/red/50}",
-    "dark": "{Colors$color/red/30}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/red/text": {
-    "light": "{Colors$color/white}",
-    "dark": "{Colors$color/red/90}",
-    "forcedColors": "transparent"
-  },
-  "tab/group/red/hover": {
-    "light": "{Colors$color/red/60}",
-    "dark": "{Colors$color/red/40}",
-    "forcedColors": "transparent"
   },
   "tab/background/color/hover": {
     "light": "{Theme$toolbarbutton/background/color/hover}",

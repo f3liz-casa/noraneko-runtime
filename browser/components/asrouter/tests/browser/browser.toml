@@ -12,9 +12,6 @@ tags = "remote-settings"
 ["browser_asrouter_experimentsAPILoader.js"]
 
 ["browser_asrouter_group_frequency.js"]
-skip-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && debug && socketprocess_networking && verify-standalone", # Bug 1775851
-]
 
 ["browser_asrouter_group_userprefs.js"]
 
@@ -50,6 +47,8 @@ run-if = [
 tags = "remote-settings"
 
 ["browser_asrouter_universal_infobar.js"]
+
+["browser_asrouter_universal_infobar_lifecycle.js"]
 
 ["browser_backup_restore_spotlight.js"]
 

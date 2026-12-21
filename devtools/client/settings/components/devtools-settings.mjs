@@ -4,47 +4,146 @@
 
 /// <reference path="./devtools-settings.tagmap.d.ts" />
 
-import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
+import {
+  html,
+  nothing,
+  repeat,
+  staticHtml,
+  unsafeStatic,
+} from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
-import { inventory } from "../inventory.mjs";
+import { conditions, generators, inventory } from "../inventory.mjs";
 
 /**
  * @import { Setting, SettingSection } from "../types/inventory.d.ts"
+ * @import { Toolbox } from "../types/toolbox.d.ts"
  */
 
 /** Renders the settings inventory as nested binding elements and controls. */
 export class DevToolsSettings extends MozLitElement {
+  /** @type {Toolbox | null} */
+  #toolbox = null;
+
+  /** @param {Toolbox | null} toolbox */
+  setToolbox(toolbox) {
+    this.#toolbox = toolbox;
+    this.requestUpdate();
+  }
+
   /** @param {Setting} setting */
   #renderSetting(setting) {
-    switch (setting.type) {
+    const toolbox = this.#toolbox;
+    if (!toolbox) {
+      return nothing;
+    }
+    const disabled =
+      "disabled" in setting && setting.disabled
+        ? conditions[setting.disabled]({ toolbox, setting })
+        : false;
+    if ("pref" in setting) {
+      return html`
+        <devtools-settings-pref
+          pref=${setting.pref}
+          change-action=${setting.changeAction ?? nothing}
+        >
+          ${this.#renderControl(setting, disabled)}
+        </devtools-settings-pref>
+      `;
+    }
+    return this.#renderControl(setting, disabled);
+  }
+
+  /**
+   * @param {Setting} setting
+   * @param {boolean} disabled
+   */
+  #renderControl(setting, disabled) {
+    const { type } = setting;
+    switch (type) {
       case "boolean":
         return html`
-          <devtools-settings-pref
-            pref=${setting.pref}
-            change-action=${setting.changeAction ?? nothing}
+          <moz-checkbox
+            id=${setting.id}
+            data-l10n-id=${setting.l10nId ?? nothing}
+            label=${setting.label ?? nothing}
+            .disabled=${disabled}
           >
-            <moz-checkbox
-              id=${setting.id}
-              data-l10n-id=${setting.l10nId}
-            ></moz-checkbox>
-          </devtools-settings-pref>
+            ${disabled && setting.disabledL10nId
+              ? html`<span
+                  slot="description"
+                  data-l10n-id=${setting.disabledL10nId}
+                ></span>`
+              : nothing}
+          </moz-checkbox>
         `;
+      case "select":
+        return html`
+          <moz-select
+            id=${setting.id}
+            data-l10n-id=${setting.l10nId ?? nothing}
+            label=${setting.label ?? nothing}
+            .disabled=${disabled}
+          >
+            ${setting.options.map(
+              option => html`
+                <moz-option
+                  value=${option.value}
+                  data-l10n-id=${option.l10nId ?? nothing}
+                  label=${option.l10nId ? nothing : option.value}
+                ></moz-option>
+              `
+            )}
+          </moz-select>
+        `;
+      case "custom-element": {
+        const tag = unsafeStatic(setting.element);
+        return staticHtml`<${tag}
+          id=${setting.id}
+          l10n-id=${setting.l10nId ?? nothing}
+          .toolbox=${this.#toolbox}
+        ></${tag}>`;
+      }
       default:
-        throw new Error(`Unsupported setting type "${setting.type}".`);
+        throw new Error(`Unsupported setting type "${type}".`);
     }
   }
 
   /** @param {SettingSection} section */
   #renderSection(section) {
+    const toolbox = this.#toolbox;
+    if (!toolbox) {
+      return nothing;
+    }
+    const sectionSettings =
+      "generator" in section
+        ? generators[section.generator]({ toolbox })
+        : section.settings;
+    const settings = [];
+    for (const setting of sectionSettings) {
+      if (setting.hidden && conditions[setting.hidden]({ toolbox, setting })) {
+        continue;
+      }
+      settings.push(setting);
+    }
+    if (!settings.length) {
+      return nothing;
+    }
     return html`
       <moz-fieldset id=${section.id} data-l10n-id=${section.l10nId}>
-        ${section.settings.map(setting => this.#renderSetting(setting))}
+        ${repeat(
+          settings,
+          setting => setting.id,
+          setting => this.#renderSetting(setting)
+        )}
       </moz-fieldset>
     `;
   }
 
   render() {
+    if (!this.#toolbox) {
+      return nothing;
+    }
     return html`
       <link
         rel="stylesheet"

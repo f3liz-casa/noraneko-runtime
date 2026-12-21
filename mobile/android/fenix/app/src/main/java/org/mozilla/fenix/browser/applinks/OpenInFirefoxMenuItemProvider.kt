@@ -32,28 +32,43 @@ import org.mozilla.fenix.components.menu.store.MenuAction
 class OpenInFirefoxMenuItemProvider(
     appName: String,
     private val appStore: AppStore,
-    private val target: MenuTarget = MenuTarget.BrowserTab,
+    private val target: MenuTarget,
 ) : MenuItemProvider {
     private val isSandboxCustomTab = (target as? MenuTarget.CustomTab)?.isSandboxed == true
-    override val itemFlow: StateFlow<MenuItem?> =
-        MutableStateFlow(
-            StandardMenuItem(
-                title = MenuItemTitle(Text.Resource(R.string.browser_menu_open_in_fenix, listOf(appName))),
-                icon = MenuItemIconRes(iconsR.drawable.mozac_ic_external_link_24),
-                onClickEvent = MenuAction.OpenInFirefox,
-                state =
-                    when {
-                        isSandboxCustomTab -> MenuItemState.DISABLED
-                        else -> MenuItemState.DEFAULT
-                    },
+    override val itemsFlow: StateFlow<List<MenuItem>> =
+        if (target == MenuTarget.CustomizeMenu) {
+            MutableStateFlow(listOf(defaultMenuItem(appName)))
+        } else if (target == MenuTarget.Preview) {
+            MutableStateFlow(listOf(defaultMenuItem(appName).copy(onClickEvent = MenuAction.OpenInFirefox)))
+        } else {
+            MutableStateFlow(
+                listOf(
+                    defaultMenuItem(appName)
+                        .copy(
+                            onClickEvent = MenuAction.OpenInFirefox,
+                            state =
+                                when {
+                                    isSandboxCustomTab -> MenuItemState.DISABLED
+                                    else -> MenuItemState.DEFAULT
+                                },
+                        )
+                )
             )
-        )
+        }
 
-    override fun handles(event: MenuEvent) = event == MenuAction.OpenInFirefox
+    override fun handles(event: MenuEvent) = target != MenuTarget.Preview && (event == MenuAction.OpenInFirefox)
 
     override fun onEvent(event: MenuEvent, menu: MenuHost) {
         if (isSandboxCustomTab) return
         menu.dismiss()
         appStore.dispatch(AppAction.OpenInFirefoxStarted)
+    }
+
+    companion object {
+        private fun defaultMenuItem(appName: String) =
+            StandardMenuItem(
+                title = MenuItemTitle(Text.Resource(R.string.browser_menu_open_in_fenix, listOf(appName))),
+                icon = MenuItemIconRes(iconsR.drawable.mozac_ic_external_link_24),
+            )
     }
 }

@@ -143,6 +143,7 @@ bool CodeGeneratorShared::generatePrologue() {
   MOZ_ASSERT(masm.framePushed() == 0);
   MOZ_ASSERT(!gen->compilingWasm());
 
+  masm.indirectTarget(TargetKind::Call);
 #ifdef JS_USE_LINK_REGISTER
   // LR, then FP for frame prologue.
   masm.pushRegs(LinkRegister, FramePointer);
@@ -1002,16 +1003,7 @@ void CodeGeneratorShared::ensureOsiSpace() {
   //
   // At points where we want to ensure that invalidation won't corrupt an
   // important instruction, we make sure to pad with nops.
-  if (masm.currentOffset() - lastOsiPointOffset_ <
-      Assembler::PatchWrite_NearCallSize()) {
-    int32_t paddingSize = Assembler::PatchWrite_NearCallSize();
-    paddingSize -= masm.currentOffset() - lastOsiPointOffset_;
-    for (int32_t i = 0; i < paddingSize; ++i) {
-      masm.nop();
-    }
-  }
-  MOZ_ASSERT_IF(!masm.oom(), masm.currentOffset() - lastOsiPointOffset_ >=
-                                 Assembler::PatchWrite_NearCallSize());
+  masm.ensureNearCallPatchSpace(lastOsiPointOffset_);
 }
 
 uint32_t CodeGeneratorShared::markOsiPoint(LOsiPoint* ins) {
@@ -1114,14 +1106,6 @@ bool CodeGeneratorShared::omitOverRecursedStackCheck() const {
 
 bool CodeGeneratorShared::omitOverRecursedInterruptCheck() const {
   return !gen->needsOverrecursedCheck();
-}
-
-void CodeGeneratorShared::emitPreBarrier(Address address) {
-  masm.guardedCallPreBarrier(address, MIRType::Value);
-}
-
-void CodeGeneratorShared::emitPreBarrier(BaseObjectElementIndex address) {
-  masm.guardedCallPreBarrier(address, MIRType::Value);
 }
 
 void CodeGeneratorShared::jumpToBlock(MBasicBlock* mir) {

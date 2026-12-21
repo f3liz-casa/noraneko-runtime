@@ -1154,6 +1154,15 @@ already_AddRefed<AccAttributes> LocalAccessible::Attributes() {
       // aria-placeholder.
       continue;
     }
+
+    if ((attribIter.AttrName() == nsGkAtoms::aria_roledescription ||
+         attribIter.AttrName() == nsGkAtoms::aria_brailleroledescription) &&
+        IsGeneric()) {
+      // We only expose these attributes in accessibles with non generic roles.
+      // https://www.w3.org/TR/wai-aria-1.2/#aria-roledescription
+      continue;
+    }
+
     attribIter.ExposeAttr(attributes);
   }
 
@@ -1198,16 +1207,6 @@ already_AddRefed<AccAttributes> LocalAccessible::Attributes() {
 
 already_AddRefed<AccAttributes> LocalAccessible::NativeAttributes() {
   auto attributes = MakeRefPtr<AccAttributes>();
-
-  // We support values, so expose the string value as well, via the valuetext
-  // object attribute. We test for the value interface because we don't want
-  // to expose traditional Value() information such as URL's on links and
-  // documents, or text in an input.
-  if (HasNumericValue()) {
-    nsString valuetext;
-    Value(valuetext);
-    attributes->SetAttribute(nsGkAtoms::aria_valuetext, std::move(valuetext));
-  }
 
   // Expose checkable object attribute if the accessible has checkable state
   if (State() & states::CHECKABLE) {
@@ -3031,7 +3030,8 @@ RootAccessible* LocalAccessible::RootAccessible() const {
 }
 
 nsIFrame* LocalAccessible::GetFrame() const {
-  return mContent ? mContent->GetPrimaryFrame() : nullptr;
+  return mContent ? nsLayoutUtils::GetPrimaryOrAreaImageFrame(mContent)
+                  : nullptr;
 }
 
 nsINode* LocalAccessible::GetNode() const { return mContent; }
@@ -3682,6 +3682,8 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
       cacheValueText = true;
     } else if (auto* input = dom::HTMLInputElement::FromNodeOrNull(mContent)) {
       cacheValueText = input->IsInputColor();
+    } else if (IsHTMLCombobox()) {
+      cacheValueText = true;
     }
 
     if (cacheValueText) {
@@ -3902,7 +3904,7 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
     if (boundsChanged) {
       mBounds = Some(newBoundsRect);
 
-      UniquePtr<nsRect> ptr = MakeUnique<nsRect>(newBoundsRect);
+      auto ptr = std::make_unique<nsRect>(newBoundsRect);
       fields->SetAttribute(CacheKey::ParentRelativeBounds, std::move(ptr));
     }
 
@@ -4088,7 +4090,7 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
       // point caching it.
       transformed = !mtx.IsIdentity();
       if (transformed) {
-        UniquePtr<gfx::Matrix4x4> ptr = MakeUnique<gfx::Matrix4x4>(mtx);
+        auto ptr = std::make_unique<gfx::Matrix4x4>(mtx);
         fields->SetAttribute(CacheKey::TransformMatrix, std::move(ptr));
       }
     }

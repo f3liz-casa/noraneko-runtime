@@ -4,35 +4,33 @@
 
 // eslint-disable-next-line no-unused-vars
 import React, { useCallback, useEffect, useState } from "react";
-import { useSelector, batch } from "react-redux";
+import { useSelector } from "react-redux";
 import { actionCreators as ac, actionTypes as at } from "common/Actions.mjs";
 import { useSizeSubmenu } from "../../../lib/utils";
-import { WIDGET_REGISTRY, resolveWidgetSize } from "common/WidgetsRegistry.mjs";
+import {
+  WIDGET_REGISTRY,
+  resolveWidgetSize,
+  WIDGET_USER_ACTIONS,
+  WIDGET_SOURCES,
+} from "common/WidgetsRegistry.mjs";
 import { MoveSubmenu } from "../MoveSubmenu";
+import { WidgetHideMenuItem } from "../WidgetPlacement";
 import { useWidgetTelemetry } from "../useWidgetTelemetry";
 import { WidgetMenuButton } from "../WidgetMenuButton";
+
+const USER_ACTION_TYPES = {
+  ...WIDGET_USER_ACTIONS,
+  HIDE_PHOTO: "hide_photo",
+  MANAGE_WALLPAPER: "manage_wallpaper",
+  OPEN_LICENSE: "open_license",
+  OPEN_SOURCE: "open_source",
+  SET_WALLPAPER: "set_wallpaper",
+  SHOW_PICTURE: "show_picture",
+};
 
 const PICTURE_OF_THE_DAY_ENTRY = WIDGET_REGISTRY.find(
   w => w.id === "pictureOfTheDay"
 );
-
-// Whether the "Set as wallpaper" feature is enabled. The dedicated
-// widgetPictureOfTheDay trainhop object wins, then the legacy widgets.* key, then
-// the pref (each checked with !== undefined so a trainhop `false` can turn the
-// feature off even when the pref default is `true`).
-function resolveSetAsWallpaperEnabled(prefs) {
-  const dedicated =
-    prefs.trainhopConfig?.widgetPictureOfTheDay?.setAsWallpaperEnabled;
-  if (dedicated !== undefined) {
-    return dedicated;
-  }
-  const shared =
-    prefs.trainhopConfig?.widgets?.pictureOfTheDaySetAsWallpaperEnabled;
-  if (shared !== undefined) {
-    return shared;
-  }
-  return Boolean(prefs["widgets.pictureOfTheDay.setAsWallpaper.enabled"]);
-}
 
 // How long the confirmation checkmark shows after setting the wallpaper.
 const JUST_SET_CHECKMARK_MS = 2000;
@@ -72,11 +70,9 @@ const PictureOfTheDay = ({
       : todaysPicture;
   const widgetSize = resolveWidgetSize(PICTURE_OF_THE_DAY_ENTRY, prefs);
 
-  // Only offer the "Set wallpaper" CTA when the feature is enabled and wallpapers
-  // are on and custom wallpapers are allowed, since this action sets a custom
-  // wallpaper.
+  // Only offer the "Set wallpaper" CTA when wallpapers are on and custom
+  // wallpapers are allowed, since this action sets a custom wallpaper.
   const canSetWallpaper = Boolean(
-    resolveSetAsWallpaperEnabled(prefs) &&
     prefs["newtabWallpapers.enabled"] &&
     prefs["newtabWallpapers.customWallpaper.enabled"]
   );
@@ -167,35 +163,31 @@ const PictureOfTheDay = ({
   const imageAlt = pictureData.description || fallbackAlt;
 
   const handleHide = () => {
-    batch(() => {
-      dispatch(
-        ac.OnlyToMain({
-          type: at.SET_PREF,
-          data: { name: PICTURE_OF_THE_DAY_ENTRY.enabledPref, value: false },
-        })
-      );
-      // Disabling the widget is not an interaction, so it does not flip the
-      // interaction pref.
-      recordEnabled(false, { source: "context_menu" });
-    });
+    dispatch(
+      ac.OnlyToMain({
+        type: at.SET_PREF,
+        data: { name: PICTURE_OF_THE_DAY_ENTRY.enabledPref, value: false },
+      })
+    );
+    // Disabling the widget is not an interaction, so it does not flip the
+    // interaction pref.
+    recordEnabled(false, { source: WIDGET_SOURCES.CONTEXT_MENU });
   };
 
   const handleChangeSize = useCallback(
     size => {
-      batch(() => {
-        dispatch(
-          ac.OnlyToMain({
-            type: at.SET_PREF,
-            data: { name: PICTURE_OF_THE_DAY_ENTRY.sizePref, value: size },
-          })
-        );
-        recordUserAction("change_size", {
-          source: "context_menu",
-          value: size,
-          size,
-        });
-        handleInteraction();
+      dispatch(
+        ac.OnlyToMain({
+          type: at.SET_PREF,
+          data: { name: PICTURE_OF_THE_DAY_ENTRY.sizePref, value: size },
+        })
+      );
+      recordUserAction(USER_ACTION_TYPES.CHANGE_SIZE, {
+        source: WIDGET_SOURCES.CONTEXT_MENU,
+        value: size,
+        size,
       });
+      handleInteraction();
     },
     [dispatch, recordUserAction, handleInteraction]
   );
@@ -203,27 +195,30 @@ const PictureOfTheDay = ({
   const sizeSubmenuRef = useSizeSubmenu(handleChangeSize);
 
   const handleLearnMore = () => {
-    batch(() => {
-      dispatch(
-        ac.OnlyToMain({
-          type: at.OPEN_LINK,
-          data: {
-            url: "https://support.mozilla.org/kb/firefox-new-tab-widgets",
-            where: "tab",
-          },
-        })
-      );
-      recordUserAction("learn_more", { source: "context_menu" });
-      handleInteraction();
+    dispatch(
+      ac.OnlyToMain({
+        type: at.OPEN_LINK,
+        data: {
+          url: "https://support.mozilla.org/kb/firefox-new-tab-widgets",
+          where: "tab",
+        },
+      })
+    );
+    recordUserAction(USER_ACTION_TYPES.LEARN_MORE, {
+      source: WIDGET_SOURCES.CONTEXT_MENU,
     });
+    handleInteraction();
   };
 
   const handleManageWallpaper = () => {
-    batch(() => {
-      dispatch({ type: at.SHOW_PERSONALIZE });
-      recordUserAction("manage_wallpaper", { source: "context_menu" });
-      handleInteraction();
+    dispatch({
+      type: at.SHOW_PERSONALIZE,
+      data: { source: PICTURE_OF_THE_DAY_ENTRY.telemetryName },
     });
+    recordUserAction(USER_ACTION_TYPES.MANAGE_WALLPAPER, {
+      source: WIDGET_SOURCES.CONTEXT_MENU,
+    });
+    handleInteraction();
   };
 
   const setDismissedDate = value =>
@@ -235,19 +230,17 @@ const PictureOfTheDay = ({
     );
 
   const handleHidePhoto = () => {
-    batch(() => {
-      setDismissedDate(pictureDate);
-      recordUserAction("hide_photo", { source: "context_menu" });
-      handleInteraction();
+    setDismissedDate(pictureDate);
+    recordUserAction(USER_ACTION_TYPES.HIDE_PHOTO, {
+      source: WIDGET_SOURCES.CONTEXT_MENU,
     });
+    handleInteraction();
   };
 
-  const handleShow = (source = "widget") => {
-    batch(() => {
-      setDismissedDate("");
-      recordUserAction("show_picture", { source });
-      handleInteraction();
-    });
+  const handleShow = (source = WIDGET_SOURCES.WIDGET) => {
+    setDismissedDate("");
+    recordUserAction(USER_ACTION_TYPES.SHOW_PICTURE, { source });
+    handleInteraction();
   };
 
   // The Merino image host doesn't send CORS headers, so the picture bytes can
@@ -260,16 +253,16 @@ const PictureOfTheDay = ({
     if (isSetAsWallpaper) {
       return;
     }
-    batch(() => {
-      dispatch(
-        ac.OnlyToMain({
-          type: at.WIDGETS_PICTURE_SET_WALLPAPER,
-          data: { publishedDate: pictureData.publishedDate },
-        })
-      );
-      recordUserAction("set_wallpaper", { source: "widget" });
-      handleInteraction();
+    dispatch(
+      ac.OnlyToMain({
+        type: at.WIDGETS_PICTURE_SET_WALLPAPER,
+        data: { publishedDate: pictureData.publishedDate },
+      })
+    );
+    recordUserAction(USER_ACTION_TYPES.SET_WALLPAPER, {
+      source: WIDGET_SOURCES.WIDGET,
     });
+    handleInteraction();
     setJustSet(true);
     setSuppressExpand(true);
   };
@@ -279,20 +272,20 @@ const PictureOfTheDay = ({
   // navigation; the handler only records telemetry (mirrors the Weather widget).
   const canOpenSource = Boolean(pictureData.sourceUrl);
   const handleOpenSource = () => {
-    batch(() => {
-      recordUserAction("open_source", { source: "widget" });
-      handleInteraction();
+    recordUserAction(USER_ACTION_TYPES.OPEN_SOURCE, {
+      source: WIDGET_SOURCES.WIDGET,
     });
+    handleInteraction();
   };
 
   // The license name is an anchor whose href opens the license terms (Creative
   // Commons) in the current tab, separate from the source page link above.
   const canOpenLicense = Boolean(pictureData.licenseUrl);
   const handleOpenLicense = () => {
-    batch(() => {
-      recordUserAction("open_license", { source: "widget" });
-      handleInteraction();
+    recordUserAction(USER_ACTION_TYPES.OPEN_LICENSE, {
+      source: WIDGET_SOURCES.WIDGET,
     });
+    handleInteraction();
   };
 
   // Attribution line under the title: "© {author} / {source} / {license}".
@@ -438,7 +431,7 @@ const PictureOfTheDay = ({
             {dismissed ? (
               <panel-item
                 data-l10n-id="newtab-picture-menu-show-photo2"
-                onClick={() => handleShow("context_menu")}
+                onClick={() => handleShow(WIDGET_SOURCES.CONTEXT_MENU)}
               />
             ) : (
               <panel-item
@@ -473,9 +466,9 @@ const PictureOfTheDay = ({
               widgetEnabledMap={widgetEnabledMap}
             />
 
-            <panel-item
-              data-l10n-id="newtab-widget-menu-hide"
-              onClick={handleHide}
+            <WidgetHideMenuItem
+              widgetId="pictureOfTheDay"
+              onHide={handleHide}
             />
             <panel-item
               data-l10n-id="newtab-picture-menu-learn-more"
@@ -526,7 +519,7 @@ const PictureOfTheDay = ({
           <button
             type="button"
             className="picture-of-the-day-show-button"
-            onClick={() => handleShow("widget")}
+            onClick={() => handleShow(WIDGET_SOURCES.WIDGET)}
             data-l10n-id="newtab-picture-show-button2"
           ></button>
           <p

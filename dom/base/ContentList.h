@@ -119,8 +119,21 @@ class SimpleContentList : public BaseContentList {
 class HTMLCollection : public BaseContentList {
  public:
   Element* Item(uint32_t aIndex) override = 0;
+  // Non-virtual getter for populated mElements, otherwise falls back to Item()
+  Element* FastItem(uint32_t aIndex) {
+    if (aIndex < mElements.Length()) {
+      nsIContent* content = mElements[aIndex];
+      MOZ_ASSERT(content->IsElement(),
+                 "HTMLCollection can only contain elements");
+      MOZ_ASSERT(Item(aIndex) == content,
+                 "Subclasses should keep mElements consistent");
+      return content->AsElement();
+    } else {
+      return Item(aIndex);
+    }
+  }
   Element* IndexedGetter(uint32_t aIndex, bool& aFound) {
-    Element* item = Item(aIndex);
+    Element* item = FastItem(aIndex);
     aFound = !!item;
     return item;
   }
@@ -396,11 +409,8 @@ class ContentList : public HTMLCollection, public nsStubMultiMutationObserver {
    *
    * @param aNeededLength the length the list should have when we are
    *        done (unless it exhausts the document)
-   * @param aExpectedElementsIfDirty is for debugging only to
-   *        assert that mElements has expected number of entries.
    */
-  virtual void PopulateSelf(uint32_t aNeededLength,
-                            uint32_t aExpectedElementsIfDirty = 0);
+  virtual void PopulateSelf(uint32_t aNeededLength);
 
   /**
    * @param  aContainer a content node which must be a descendant of
@@ -647,11 +657,8 @@ class LabelsNodeList final : public ContentList {
    *
    * @param aNeededLength The list of length should have when we are
    *                      done (unless it exhausts the document).
-   * @param aExpectedElementsIfDirty is for debugging only to
-   *        assert that mElements has expected number of entries.
    */
-  void PopulateSelf(uint32_t aNeededLength,
-                    uint32_t aExpectedElementsIfDirty = 0) override;
+  void PopulateSelf(uint32_t aNeededLength) override;
 
   bool NodeIsInScope(nsINode* aNode);
 

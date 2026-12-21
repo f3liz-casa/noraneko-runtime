@@ -95,7 +95,7 @@ class AccessibleCaretManager {
   MOZ_CAN_RUN_SCRIPT
   virtual void OnScrollPositionChanged();
 
-  // Handle reflow event from nsIReflowObserver.
+  // Handle reflow event.
   MOZ_CAN_RUN_SCRIPT
   virtual void OnReflow();
 
@@ -186,9 +186,6 @@ class AccessibleCaretManager {
 
   MOZ_CAN_RUN_SCRIPT
   void UpdateCaretsForSelectionMode(const UpdateCaretsHintSet& aHints);
-
-  // A helper function to update mShouldDisableApz.
-  void UpdateShouldDisableApz();
 
   // Provide haptic / touch feedback, primarily for selection on longpress and
   // caret dragging.

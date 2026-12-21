@@ -38,8 +38,7 @@ using namespace mozilla::image;
 
 nsIFrame* NS_NewSVGGeometryFrame(mozilla::PresShell* aPresShell,
                                  mozilla::ComputedStyle* aStyle) {
-  return new (aPresShell)
-      mozilla::SVGGeometryFrame(aStyle, aPresShell->GetPresContext());
+  return new mozilla::SVGGeometryFrame(aStyle, aPresShell->GetPresContext());
 }
 
 namespace mozilla {
@@ -857,10 +856,9 @@ WebRenderCommandsResult SVGGeometryFrame::CreateWebRenderCommands(
   const bool backfaceVisible = !aItem->BackfaceIsHidden();
   const bool antialias = ShouldAntiAlias();
 
-  // Fills the shape with a solid color. A rounded shape is a WebRender border
-  // whose curve the border shader already anti-aliases, and it keeps the
-  // device pixel snapping that makes its cached corner textures composite
-  // exactly, so only the rect case carries the anti-aliasing flag.
+  // Fills the shape with a solid color. A rounded shape is a rect with a
+  // rounded rect clip, whose curve and edges the clip already anti-aliases, so
+  // only the rect case carries the anti-aliasing flag.
   auto pushSolidFill = [&](wr::ColorF aColor) {
     wr::LayoutRect wrRect = toDevice(shape.AsRect());
     if (shape.IsRect()) {
@@ -902,16 +900,19 @@ WebRenderCommandsResult SVGGeometryFrame::CreateWebRenderCommands(
     };
     wr::LayoutSize tileSize{wrRect.width(), wrRect.height()};
     wr::LayoutSize tileSpacing{0.0f, 0.0f};
-    if (aG.mIsLinear) {
-      aBuilder.PushLinearGradient(
-          wrRect, wrRect, backfaceVisible, toItemVector(aG.mStart),
-          toItemVector(aG.mEnd), aG.mStops, aG.mExtendMode, tileSize,
-          tileSpacing, antialias, wr::AlphaMode::Unpremultiplied);
-    } else {
-      aBuilder.PushRadialGradient(
-          wrRect, wrRect, backfaceVisible, toItemVector(aG.mCenter),
-          wr::ToLayoutSize(aG.mRadii * cssToDev), aG.mStops, aG.mExtendMode,
-          tileSize, tileSpacing, antialias, wr::AlphaMode::Unpremultiplied);
+    switch (aG.mType) {
+      case SVGGradientFrame::GradientType::Linear:
+        aBuilder.PushLinearGradient(
+            wrRect, wrRect, backfaceVisible, toItemVector(aG.mStart),
+            toItemVector(aG.mEnd), aG.mStops, aG.mExtendMode, tileSize,
+            tileSpacing, antialias, wr::AlphaMode::Unpremultiplied);
+        break;
+      case SVGGradientFrame::GradientType::Radial:
+        aBuilder.PushRadialGradient(
+            wrRect, wrRect, backfaceVisible, toItemVector(aG.mCenter),
+            wr::ToLayoutSize(aG.mRadii * cssToDev), aG.mStops, aG.mExtendMode,
+            tileSize, tileSpacing, antialias, wr::AlphaMode::Unpremultiplied);
+        break;
     }
   };
 

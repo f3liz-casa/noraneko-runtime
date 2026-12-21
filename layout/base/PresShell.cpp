@@ -40,6 +40,7 @@
 #include "mozilla/EventDispatcher.h"
 #include "mozilla/EventForwards.h"
 #include "mozilla/EventStateManager.h"
+#include "mozilla/FocusModel.h"
 #include "mozilla/GeckoMVMContext.h"
 #include "mozilla/GlobalStyleSheetCache.h"
 #include "mozilla/IMEStateManager.h"
@@ -62,6 +63,7 @@
 #include "mozilla/SMILAnimationController.h"
 #include "mozilla/SVGFragmentIdentifier.h"
 #include "mozilla/SVGObserverUtils.h"
+#include "mozilla/SVGUtils.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/ScrollContainerFrame.h"
 #include "mozilla/ScrollTypes.h"
@@ -741,7 +743,7 @@ PresShell::PresShell(Document* aDocument)
   MOZ_ASSERT(aDocument);
 
 #ifdef MOZ_REFLOW_PERF
-  mReflowCountMgr = MakeUnique<ReflowCountMgr>();
+  mReflowCountMgr = std::make_unique<ReflowCountMgr>();
   mReflowCountMgr->SetPresContext(mPresContext);
   mReflowCountMgr->SetPresShell(this);
 #endif
@@ -785,8 +787,6 @@ PresShell::~PresShell() {
                    mLastCallbackEventRequest == nullptr,
                "post-reflow queues not empty.  This means we're leaking");
 
-  MOZ_ASSERT(!mAllocatedPointers || mAllocatedPointers->IsEmpty(),
-             "Some pres arena objects were not freed");
   MOZ_ASSERT(mContentVisibilityAutoFrames.IsEmpty(),
              "All content-visibility:auto frames should be unregistered");
   MOZ_ASSERT(mContentVisibilityHiddenCount == 0,
@@ -805,7 +805,7 @@ void PresShell::Init(nsPresContext* aPresContext) {
   MOZ_ASSERT(aPresContext);
   MOZ_ASSERT(!mWidgetListener, "Already initialized");
 
-  mWidgetListener = MakeUnique<PresShellWidgetListener>(this);
+  mWidgetListener = std::make_unique<PresShellWidgetListener>(this);
 
   // mDocument is now set.  It might have a display document whose "need layout/
   // style" flush flags are not set, but ours will be set.  To keep these
@@ -815,7 +815,7 @@ void PresShell::Init(nsPresContext* aPresContext) {
   SetNeedStyleFlush();
 
   // Create our frame constructor.
-  mFrameConstructor = MakeUnique<nsCSSFrameConstructor>(mDocument, this);
+  mFrameConstructor = std::make_unique<nsCSSFrameConstructor>(mDocument, this);
 
   // Bind the context to the presentation shell.
   // FYI: We cannot initialize mPresContext in the constructor because we
@@ -1400,8 +1400,15 @@ bool PresShell::NeedsFocusFixUp() const {
     }
   }
 
+  // Becoming disabled doesn't invalidate existing focus, though disabled
+  // elements still can't gain focus.
+  // https://github.com/whatwg/html/issues/13159
+  auto flags = IsFocusableFlags(0);
+  if (StaticPrefs::dom_forms_retain_focus_on_disabled_enabled()) {
+    flags |= IsFocusableFlags::IgnoreDisabled;
+  }
   nsIFrame* f = currentFocus->GetPrimaryFrame();
-  if (f && f->IsFocusable()) {
+  if (f && f->IsFocusable(flags)) {
     return false;
   }
 
@@ -1562,6 +1569,14 @@ Selection* PresShell::GetSelection(RawSelectionType aRawSelectionType) {
   }
 
   return mSelection->GetSelection(ToSelectionType(aRawSelectionType));
+}
+
+Selection* PresShell::GetExistingSelection(RawSelectionType aRawSelectionType) {
+  if (!mSelection) {
+    return nullptr;
+  }
+
+  return mSelection->GetExistingSelection(ToSelectionType(aRawSelectionType));
 }
 
 Selection* PresShell::GetCurrentSelection(SelectionType aSelectionType) {
@@ -3061,8 +3076,7 @@ static void AssertNoFramesOrStyleDataInDescendants(Element& aElement) {
     if (c == &aElement) {
       continue;
     }
-    // FIXME(emilio): The <area> check is needed because of bug 135040.
-    MOZ_ASSERT(!c->GetPrimaryFrame() || c->IsHTMLElement(nsGkAtoms::area));
+    MOZ_ASSERT(!c->GetPrimaryFrame());
     MOZ_ASSERT(!c->IsElement() || !c->AsElement()->HasServoData());
   }
 }
@@ -3481,12 +3495,20 @@ static void AccumulateFrameBounds(nsIFrame* aContainerFrame, nsIFrame* aFrame,
                                   nsIFrame*& aPrevBlock,
                                   nsILineIterator*& aLines, int32_t& aCurLine) {
   nsIFrame* frame = aFrame;
-  nsRect frameBounds = nsRect(nsPoint(0, 0), aFrame->GetSize());
+  nsRect frameBounds;
+  nsIFrame* outerSVGFrame =
+      SVGUtils::GetOuterSVGFrameAndCoveredRegion(aFrame, &frameBounds);
+  if (outerSVGFrame) {
+    frame = outerSVGFrame;
+  } else {
+    frameBounds = nsRect(nsPoint(0, 0), aFrame->GetSize());
+  }
 
   // If this is an inline frame and either the bounds height is 0 (quirks
   // layout model) or aUseWholeLineHeightForInlines is set, we need to
   // change the top of the bounds to include the whole line.
-  if (frameBounds.height == 0 || aUseWholeLineHeightForInlines) {
+  if (!outerSVGFrame &&
+      (frameBounds.height == 0 || aUseWholeLineHeightForInlines)) {
     nsIFrame* prevFrame = aFrame;
     nsIFrame* f = aFrame;
 
@@ -3520,6 +3542,14 @@ static void AccumulateFrameBounds(nsIFrame* aContainerFrame, nsIFrame* aFrame,
 
   nsRect transformedBounds = nsLayoutUtils::TransformFrameRectToAncestor(
       frame, frameBounds, aContainerFrame);
+
+  if (aFrame->IsInSVGTextSubtree()) {
+    // Transforming out of SVG text can lazily resolve bidi, which destroys the
+    // block's cached line iterator.
+    aPrevBlock = nullptr;
+    aLines = nullptr;
+    aCurLine = 0;
+  }
 
   if (aHaveRect) {
     // We can't use nsRect::UnionRect since it drops empty rects on
@@ -3790,7 +3820,8 @@ nsresult PresShell::ScrollContentIntoView(nsIContent* aContent,
   // after scrolling. https://drafts.csswg.org/css-contain-2/#cv-notes
   bool reflowedForHiddenContent = false;
   if (mContentToScrollTo) {
-    if (nsIFrame* frame = mContentToScrollTo->GetPrimaryFrame()) {
+    if (nsIFrame* frame =
+            nsLayoutUtils::GetPrimaryOrAreaImageFrame(mContentToScrollTo)) {
       bool hasContentVisibilityAutoAncestor = false;
       auto* ancestor = frame->GetClosestContentVisibilityAncestor(
           nsIFrame::IncludeContentVisibility::Auto);
@@ -3859,7 +3890,8 @@ static nsMargin GetScrollMargin(const nsIFrame* aFrame) {
 void PresShell::DoScrollContentIntoView() {
   NS_ASSERTION(mDidInitialize, "should have done initial reflow by now");
 
-  nsIFrame* frame = mContentToScrollTo->GetPrimaryFrame();
+  nsIFrame* frame =
+      nsLayoutUtils::GetPrimaryOrAreaImageFrame(mContentToScrollTo);
 
   if (mContentToScrollTo->OwnerDoc() != mDocument || !frame ||
       frame->IsHiddenByContentVisibilityOnAnyAncestor(
@@ -4223,7 +4255,9 @@ bool PresShell::ScrollFrameIntoView(
         int32_t parentAPD = parent->PresContext()->AppUnitsPerDevPixel();
         rect = rect.ScaleToOtherAppUnitsRoundOut(APD, parentAPD);
         rect += extraOffset;
-      } else {
+      } else if (!container->PresContext()
+                      ->Document()
+                      ->IsTopLevelContentDocument()) {
         nsCOMPtr<nsIDocShell> docShell =
             container->PresContext()->GetDocShell();
         if (BrowserChild* browserChild = BrowserChild::GetFrom(docShell)) {
@@ -4273,7 +4307,8 @@ void PresShell::ClearMouseCapture(nsIFrame* aFrame) {
     return;
   }
 
-  nsIFrame* capturingFrame = capturingContent->GetPrimaryFrame();
+  nsIFrame* capturingFrame =
+      nsLayoutUtils::GetPrimaryOrAreaImageFrame(capturingContent);
   const bool shouldClear =
       !capturingFrame ||
       nsLayoutUtils::IsAncestorFrameCrossDocInProcess(aFrame, capturingFrame);
@@ -4349,12 +4384,12 @@ void PresShell::UnsuppressAndInvalidate() {
   }
 
   if (mPresContext->IsRootContentDocumentCrossProcess()) {
-    if (auto* bc = BrowserChild::GetFrom(mDocument->GetDocShell())) {
-      if (mDocument->IsInitialDocument()) {
-        bc->SendDidUnsuppressPaintingNormalPriority();
-      } else {
-        bc->SendDidUnsuppressPainting();
-      }
+    // Deferred for an inbound view transition, see Document::Reveal.
+    // TODO(bug 1971055): Defer also for other navigations.
+    if (mDocument->HasPendingInboundCrossDocumentViewTransition()) {
+      mPresContext->DeferReadyToReplaceRetainedPaint();
+    } else {
+      mPresContext->SendReadyToReplaceRetainedPaint();
     }
   }
 
@@ -4396,8 +4431,8 @@ void PresShell::UnsuppressPainting() {
 
 // Post a request to handle an arbitrary callback after reflow has finished.
 nsresult PresShell::PostReflowCallback(nsIReflowCallback* aCallback) {
-  void* result = AllocateByObjectID(eArenaObjectID_nsCallbackEventRequest,
-                                    sizeof(nsCallbackEventRequest));
+  void* result = FrameArena::Allocate(eArenaObjectID_nsCallbackEventRequest,
+                                      sizeof(nsCallbackEventRequest));
   nsCallbackEventRequest* request = (nsCallbackEventRequest*)result;
 
   request->callback = aCallback;
@@ -4434,7 +4469,7 @@ void PresShell::CancelReflowCallback(nsIReflowCallback* aCallback) {
         mLastCallbackEventRequest = before;
       }
 
-      FreeByObjectID(eArenaObjectID_nsCallbackEventRequest, toFree);
+      FrameArena::Free(eArenaObjectID_nsCallbackEventRequest, toFree);
     } else {
       before = node;
       node = node->next;
@@ -4450,7 +4485,7 @@ void PresShell::CancelPostedReflowCallbacks() {
       mLastCallbackEventRequest = nullptr;
     }
     nsIReflowCallback* callback = node->callback;
-    FreeByObjectID(eArenaObjectID_nsCallbackEventRequest, node);
+    FrameArena::Free(eArenaObjectID_nsCallbackEventRequest, node);
     if (callback) {
       callback->ReflowCallbackCanceled();
     }
@@ -4468,7 +4503,7 @@ void PresShell::HandlePostedReflowCallbacks(bool aInterruptible) {
         mLastCallbackEventRequest = nullptr;
       }
       nsIReflowCallback* callback = node->callback;
-      FreeByObjectID(eArenaObjectID_nsCallbackEventRequest, node);
+      FrameArena::Free(eArenaObjectID_nsCallbackEventRequest, node);
       if (callback && callback->ReflowFinished()) {
         shouldFlush = true;
       }
@@ -4535,9 +4570,7 @@ static inline void AssertFrameTreeIsSane(const PresShell& aPresShell) {
 }
 
 void PresShell::DoFlushPendingNotifications(mozilla::ChangesToFlush aFlush) {
-  // FIXME(emilio, bug 1530177): Turn into a release assert when bug 1530188 and
-  // bug 1530190 are fixed.
-  MOZ_DIAGNOSTIC_ASSERT(!mForbiddenToFlush, "This is bad!");
+  MOZ_RELEASE_ASSERT(!mForbiddenToFlush, "This is bad!");
 
   // Per our API contract, hold a strong ref to ourselves until we return.
   RefPtr<PresShell> kungFuDeathGrip = this;
@@ -4927,15 +4960,6 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ContentWillBeRemoved(
     }
   }
 
-  if (aInfo.mNewParent && aChild->IsElement()) {
-    if (aInfo.mNewParent->IsElement() &&
-        aInfo.mNewParent->AsElement()->HasServoData() &&
-        !Servo_Element_IsDisplayNone(aInfo.mNewParent->AsElement())) {
-      DestroyFramesForAndRestyle(aChild->AsElement());
-      return;
-    }
-  }
-
   mFrameConstructor->ContentWillBeRemoved(
       aChild, nsCSSFrameConstructor::RemovalKind::Dom);
 
@@ -4943,7 +4967,7 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ContentWillBeRemoved(
   // stuff, otherwise the frame constructor can't see elements which are
   // display: contents / display: none, because we'd have cleared all the style
   // data from there.
-  mPresContext->RestyleManager()->ContentWillBeRemoved(aChild);
+  mPresContext->RestyleManager()->ContentWillBeRemoved(aChild, aInfo);
 }
 
 void PresShell::NotifyCounterStylesAreDirty() {
@@ -5265,7 +5289,7 @@ UniquePtr<RangePaintInfo> PresShell::CreateRangePaintInfo(
   }
 
   // get a display list containing the range
-  auto info = MakeUnique<RangePaintInfo>(ancestorFrame);
+  auto info = std::make_unique<RangePaintInfo>(ancestorFrame);
   info->mBuilder.SetIncludeAllOutOfFlows();
   if (aForPrimarySelection) {
     info->mBuilder.SetSelectedFramesOnly();
@@ -6636,6 +6660,10 @@ void PresShell::RemoveFrameFromApproximatelyVisibleList(nsIFrame* aFrame) {
   }
 #endif
 
+  if (mApproximatelyVisibleFrames.IsEmpty()) {
+    return;
+  }
+
   if (AssumeAllFramesVisible()) {
     MOZ_ASSERT(mApproximatelyVisibleFrames.Count() == 0,
                "Shouldn't have any frames in the table");
@@ -6908,7 +6936,8 @@ nsIFrame* PresShell::GetCurrentEventFrame() {
   // to try and find the frame.
   nsIContent* content = GetCurrentEventContent();
   if (!mCurrentEventTarget.mFrame && content) {
-    mCurrentEventTarget.mFrame = content->GetPrimaryFrame();
+    mCurrentEventTarget.mFrame =
+        nsLayoutUtils::GetPrimaryOrAreaImageFrame(content);
     MOZ_ASSERT_IF(
         mCurrentEventTarget.mFrame,
         mCurrentEventTarget.mFrame->PresContext()->GetPresShell() == this);
@@ -8038,7 +8067,8 @@ PresShell::EventHandler::EventTargetDataWithCapture::EventTargetDataWithCapture(
        !GetFrameContent() ||
        !nsContentUtils::ContentIsCrossDocDescendantOf(GetFrameContent(),
                                                       mCapturingContent))) {
-    if (nsIFrame* const capturingFrame = mCapturingContent->GetPrimaryFrame()) {
+    if (nsIFrame* const capturingFrame =
+            nsLayoutUtils::GetPrimaryOrAreaImageFrame(mCapturingContent)) {
       SetFrameAndComputePresShell(capturingFrame);
     }
   }
@@ -8275,7 +8305,7 @@ bool PresShell::EventHandler::DispatchPrecedingPointerEvent(
   }
 
   aEventTargetData->SetFrameAndContent(
-      mouseOrTouchEventTargetContent->GetPrimaryFrame(),
+      nsLayoutUtils::GetPrimaryOrAreaImageFrame(mouseOrTouchEventTargetContent),
       mouseOrTouchEventTargetContent);
   aEventTargetData->mPresShell =
       mouseOrTouchEventTargetContent->IsInComposedDoc()
@@ -8707,8 +8737,8 @@ bool PresShell::EventHandler::MaybeDiscardOrDelayKeyboardEvent(
   if (aGUIEvent->mMessage == eKeyDown) {
     mPresShell->mNoDelayedKeyEvents = true;
   } else if (!mPresShell->mNoDelayedKeyEvents) {
-    UniquePtr<DelayedKeyEvent> delayedKeyEvent =
-        MakeUnique<DelayedKeyEvent>(aGUIEvent->AsKeyboardEvent());
+    auto delayedKeyEvent =
+        std::make_unique<DelayedKeyEvent>(aGUIEvent->AsKeyboardEvent());
     mPresShell->mDelayedEvents.AppendElement(std::move(delayedKeyEvent));
   }
   aGUIEvent->mFlags.mIsSuppressedOrDelayed = true;
@@ -8780,8 +8810,8 @@ bool PresShell::EventHandler::MaybeDiscardOrDelayMouseEvent(
       if (ps->mNoDelayedMouseEvents) {
         break;
       }
-      UniquePtr<DelayedMouseEvent> delayedMouseEvent =
-          MakeUnique<DelayedMouseEvent>(aGUIEvent->AsMouseEvent());
+      auto delayedMouseEvent =
+          std::make_unique<DelayedMouseEvent>(aGUIEvent->AsMouseEvent());
       ps->mDelayedEvents.AppendElement(std::move(delayedMouseEvent));
       break;
     }
@@ -8791,8 +8821,8 @@ bool PresShell::EventHandler::MaybeDiscardOrDelayMouseEvent(
       }
       // contextmenu is triggered after right mouseup on Windows and right
       // mousedown on other platforms.
-      UniquePtr<DelayedPointerEvent> delayedPointerEvent =
-          MakeUnique<DelayedPointerEvent>(aGUIEvent->AsPointerEvent());
+      auto delayedPointerEvent =
+          std::make_unique<DelayedPointerEvent>(aGUIEvent->AsPointerEvent());
       ps->mDelayedEvents.AppendElement(std::move(delayedPointerEvent));
       break;
     }
@@ -9533,11 +9563,7 @@ void PresShell::EventHandler::FinalizeHandlingEvent(
           if (aEvent->mMessage == eKeyDown &&
               !aEvent->mFlags.mDefaultPrevented) {
             if (RefPtr<Document> doc = GetDocument()) {
-              if (StaticPrefs::dom_closewatcher_enabled()) {
-                doc->ProcessCloseRequest();
-              } else {
-                doc->HandleEscKey();
-              }
+              doc->ProcessCloseRequest();
             }
           }
         }
@@ -10011,7 +10037,8 @@ void PresShell::EventHandler::DispatchTouchEventToDOM(
         // XXXsmaug huge hack. Pushing possibly capturing content,
         //         even though event target is something else.
         contentPresShell->PushCurrentEventInfo(EventTargetInfo(
-            newEvent.mMessage, content->GetPrimaryFrame(), content));
+            newEvent.mMessage,
+            nsLayoutUtils::GetPrimaryOrAreaImageFrame(content), content));
       }
     }
 
@@ -10253,7 +10280,7 @@ bool PresShell::EventHandler::PrepareToUseCaretPosition(
                                   WhenToScroll::IfNotVisible),
                  ScrollFlags::ScrollOverflowHidden);
     NS_ENSURE_SUCCESS(rv, false);
-    frame = content->GetPrimaryFrame();
+    frame = nsLayoutUtils::GetPrimaryOrAreaImageFrame(content);
     NS_WARNING_ASSERTION(frame, "No frame for focused content?");
   }
 
@@ -10382,7 +10409,8 @@ void PresShell::EventHandler::GetCurrentItemAndPositionForElement(
     focusedContent = item;
   }
 
-  if (nsIFrame* frame = focusedContent->GetPrimaryFrame()) {
+  if (nsIFrame* frame =
+          nsLayoutUtils::GetPrimaryOrAreaImageFrame(focusedContent)) {
     NS_ASSERTION(
         frame->PresContext() == GetPresContext(),
         "handling event for focused content that is not in our document?");
@@ -10688,12 +10716,21 @@ void PresShell::DidDoReflow(bool aInterruptible) {
     return;
   }
 
+  if (nsCOMPtr<nsIDocShell> docShell = mPresContext->GetDocShell()) {
+    DOMHighResTimeStamp now = GetPerformanceNowUnclamped();
+    docShell->NotifyReflowObservers(aInterruptible, mLastReflowStart, now);
+  }
+
+  if (mIsDestroying) {
+    return;
+  }
+
   {
     nsAutoScriptBlocker scriptBlocker;
     AutoAssertNoFlush noReentrantFlush(*this);
-    if (nsCOMPtr<nsIDocShell> docShell = mPresContext->GetDocShell()) {
-      DOMHighResTimeStamp now = GetPerformanceNowUnclamped();
-      docShell->NotifyReflowObservers(aInterruptible, mLastReflowStart, now);
+
+    if (RefPtr hub = mAccessibleCaretEventHub) {
+      hub->DidReflow();
     }
 
     SynthesizeMouseMove(false);
@@ -11378,7 +11415,7 @@ void ReflowCountMgr::Add(const char* aName, nsIFrame* aFrame) {
             .LookupOrInsertWith(key,
                                 [&aName, &aFrame, this]() {
                                   auto counter =
-                                      MakeUnique<IndiReflowCounter>(this);
+                                      std::make_unique<IndiReflowCounter>(this);
                                   counter->mFrame = aFrame;
                                   counter->mName.AssignASCII(aName);
                                   return counter;
@@ -11467,7 +11504,7 @@ void ReflowCountMgr::PaintCount(const char* aName,
 void ReflowCountMgr::DoGrandTotals() {
   mCounts.WithEntryHandle(kGrandTotalsStr, [this](auto&& entry) {
     if (!entry) {
-      entry.Insert(MakeUnique<ReflowCounter>(this));
+      entry.Insert(std::make_unique<ReflowCounter>(this));
     } else {
       entry.Data()->ClearTotals();
     }
@@ -11538,7 +11575,7 @@ void ReflowCountMgr::DoIndiTotalsTree() {
 void ReflowCountMgr::DoGrandHTMLTotals() {
   mCounts.WithEntryHandle(kGrandTotalsStr, [this](auto&& entry) {
     if (!entry) {
-      entry.Insert(MakeUnique<ReflowCounter>(this));
+      entry.Insert(std::make_unique<ReflowCounter>(this));
     } else {
       entry.Data()->ClearTotals();
     }
@@ -11608,7 +11645,7 @@ void ReflowCountMgr::ClearTotals() {
 void ReflowCountMgr::ClearGrandTotals() {
   mCounts.WithEntryHandle(kGrandTotalsStr, [&](auto&& entry) {
     if (!entry) {
-      entry.Insert(MakeUnique<ReflowCounter>(this));
+      entry.Insert(std::make_unique<ReflowCounter>(this));
     } else {
       entry.Data()->ClearTotals();
       entry.Data()->SetTotalsCache();
@@ -12257,7 +12294,6 @@ PresShell* PresShell::GetRootPresShell() const {
 
 void PresShell::AddSizeOfIncludingThis(nsWindowSizes& aSizes) const {
   MallocSizeOf mallocSizeOf = aSizes.mState.mMallocSizeOf;
-  mFrameArena.AddSizeOfExcludingThis(aSizes, Arena::ArenaKind::PresShell);
   aSizes.mLayoutPresShellSize += mallocSizeOf(this);
   if (mCaret) {
     aSizes.mLayoutPresShellSize += mCaret->SizeOfIncludingThis(mallocSizeOf);
@@ -12930,7 +12966,7 @@ void PresShell::EventHandler::EventTargetData::
   // If clicking an image map, mFrame should be the image frame, but mContent
   // should be the area element which handles the event at the position.
   if (mContent->IsHTMLElement(nsGkAtoms::area)) {
-    MOZ_ASSERT(mContent->GetPrimaryFrame() == mFrame);
+    MOZ_ASSERT(nsLayoutUtils::GetPrimaryOrAreaImageFrame(mContent) == mFrame);
     return;
   }
 
@@ -13099,6 +13135,7 @@ void PresShell::EndPaint() {
       if (PerformanceMainThread* perf =
               presContext->GetPerformanceMainThread()) {
         perf->FinalizeLCPEntriesForText();
+        perf->QueuePendingLCPCandidate();
         perf->FinalizeContainerTimingEntries();
       }
     }

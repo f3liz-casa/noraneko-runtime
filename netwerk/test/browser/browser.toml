@@ -160,9 +160,6 @@ run-if = [
 ]
 
 ["browser_clientAuth_he.js"]
-skip-if = [
-  "socketprocess_networking",
-]
 
 ["browser_cookie_filtering_basic.js"]
 
@@ -182,6 +179,12 @@ support-files = ["res_hello_h1.sjs"]
 ["browser_dns_prefetch_link_header.js"]
 
 ["browser_essential_domain_fallbacks.js"]
+
+["browser_eventsource_worker_close.js"]
+support-files = [
+  "eventsource_worker_close.sjs",
+  "eventsource_worker_close_worker.js",
+]
 
 ["browser_fetch_after_suspending_request.js"]
 
@@ -204,20 +207,13 @@ support-files = ["file_link_hover.sjs"]
 skip-if = [
   "http2",
   "http3",
-  "socketprocess_networking",
 ]
 
 ["browser_necko_l10n.js"]
 
 ["browser_nsIFormPOSTActionChannel.js"]
-skip-if = [
-  "true", # protocol handler and channel does not work in content process
-]
 
 ["browser_post_auth.js"]
-skip-if = [
-  "socketprocess_networking", # Bug 1772209
-]
 
 ["browser_post_file.js"]
 
@@ -240,9 +236,6 @@ support-files = [
   "damonbowling.jpg",
   "damonbowling.jpg^headers^",
   "file_favicon.html",
-]
-skip-if = [
-  "verify-standalone",
 ]
 
 ["browser_test_file_channel_observer.js"]

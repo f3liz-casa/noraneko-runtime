@@ -37,8 +37,6 @@
 #include "mozilla/net/ChannelClassifierUtils.h"
 #include "mozilla/net/DNS.h"
 #include "mozilla/net/NeckoChild.h"
-#include "mozilla/net/PBackgroundDataBridge.h"
-#include "mozilla/net/SocketProcessBridgeChild.h"
 #include "nsCOMPtr.h"
 #include "nsCORSListenerProxy.h"
 #include "nsContentPolicyUtils.h"
@@ -356,7 +354,7 @@ void HttpChannelChild::ProcessOnStartRequest(
   nsCOMPtr<nsIInputStream> altDataInputStream =
       DeserializeIPCStream(aAltData.altDataInputStream());
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aResponseHead,
              aUseResponseHead, aRequestHeaders, aArgs, altDataInputStream]() {
         self->mAltDataInputStream = altDataInputStream;
@@ -408,13 +406,21 @@ void HttpChannelChild::OnStartRequest(
   MOZ_ASSERT(!nsHttpResponseHead(aResponseHead).HasHeader(nsHttp::Set_Cookie));
 
   if (aUseResponseHead && !mCanceled) {
-    mResponseHead = MakeUnique<nsHttpResponseHead>(aResponseHead);
+    mResponseHead = std::make_unique<nsHttpResponseHead>(aResponseHead);
     CollectAkamaiResponseTelemetry();
   }
 
   mSecurityInfo = aArgs.securityInfo();
 
   ipc::MergeParentLoadInfoForwarder(aArgs.loadInfoForwarder(), mLoadInfo);
+  if (aArgs.earlyHintResultPrincipalURI()) {
+    MOZ_ASSERT(mEarlyHintPreloaderId);
+    mLoadInfo->SetResultPrincipalURI(aArgs.earlyHintResultPrincipalURI());
+  }
+  if (aArgs.earlyHintFinalURI()) {
+    MOZ_ASSERT(mEarlyHintPreloaderId);
+    mURI = aArgs.earlyHintFinalURI();
+  }
 
   mIsFromCache = aArgs.isFromCache();
   mCacheEntryAvailable = aArgs.cacheEntryAvailable();
@@ -443,7 +449,7 @@ void HttpChannelChild::OnStartRequest(
 
   mCacheKey = aArgs.cacheKey();
 
-  StoreIsProxyUsed(aArgs.isProxyUsed());
+  mProxyType = Some(aArgs.proxyType());
 
   // replace our request headers with what actually got sent in the parent
   mRequestHead.SetHeaders(aRequestHeaders);
@@ -454,6 +460,7 @@ void HttpChannelChild::OnStartRequest(
   // gHttpHandler->OnExamineResponse(this);
 
   ResourceTimingStructArgsToTimingsStruct(aArgs.timing(), mTransactionTimings);
+  mCacheReadStart = aArgs.timing().cacheReadStart();
 
   if (!mAsyncOpenTime.IsNull() &&
       !aArgs.timing().transactionPending().IsNull()) {
@@ -511,7 +518,7 @@ void HttpChannelChild::OnStartRequest(
 
     mEventQ->Suspend();
     mSuspendedByWaitingForCookies = true;
-    mEventQ->PrependEvent(MakeUnique<NeckoTargetChannelFunctionEvent>(
+    mEventQ->PrependEvent(std::make_unique<NeckoTargetChannelFunctionEvent>(
         this, [self = UnsafePtr<HttpChannelChild>(this)]() {
           self->DoOnStartRequest(self);
         }));
@@ -530,7 +537,7 @@ void HttpChannelChild::OnStartRequest(
 void HttpChannelChild::ProcessOnAfterLastPart(const nsresult& aStatus) {
   LOG(("HttpChannelChild::ProcessOnAfterLastPart [this=%p]\n", this));
   MOZ_ASSERT(OnSocketThread());
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aStatus]() {
         self->OnAfterLastPart(aStatus);
       }));
@@ -651,7 +658,7 @@ void HttpChannelChild::DoOnStartRequest(nsIRequest* aRequest) {
     }
   }
 
-#if defined(EARLY_BETA_OR_EARLIER) || defined(DEBUG)
+#if defined(NIGHTLY_BUILD) || defined(DEBUG)
   if (nsCOMPtr<nsIThreadRetargetableRequest> req =
           do_QueryInterface(aRequest)) {
     nsCOMPtr<nsISerialEventTarget> target;
@@ -675,7 +682,7 @@ void HttpChannelChild::ProcessOnTransportAndData(
     const TimeStamp& aOnDataAvailableStartTime) {
   LOG(("HttpChannelChild::ProcessOnTransportAndData [this=%p]\n", this));
   MOZ_ASSERT(OnSocketThread());
-  mEventQ->RunOrEnqueue(MakeUnique<ChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<ChannelFunctionEvent>(
       [self = UnsafePtr<HttpChannelChild>(this)]() {
         return self->GetODATarget();
       },
@@ -761,8 +768,6 @@ void HttpChannelChild::OnTransportAndData(const nsresult& aChannelStatus,
   DoOnDataAvailable(this, stringStream, aOffset, aData.Length());
   stringStream->Close();
 
-  // TODO: Bug 1523916 backpressure needs to take into account if the data is
-  // coming from the main process or from the socket process via PBackground.
   if (NeedToReportBytesRead()) {
     mUnreportBytesRead += aData.Length();
     if (mUnreportBytesRead >= gHttpHandler->SendWindowSize() >> 2) {
@@ -911,19 +916,16 @@ void HttpChannelChild::SendOnDataFinished(const nsresult& aChannelStatus) {
 void HttpChannelChild::ProcessOnStopRequest(
     const nsresult& aChannelStatus, const ResourceTimingStructArgs& aTiming,
     const nsHttpHeaderArray& aResponseTrailers,
-    nsTArray<ConsoleReportCollected>&& aConsoleReports, bool aFromSocketProcess,
+    nsTArray<ConsoleReportCollected>&& aConsoleReports,
     const TimeStamp& aOnStopRequestStartTime) {
-  LOG(
-      ("HttpChannelChild::ProcessOnStopRequest [this=%p, "
-       "aFromSocketProcess=%d]\n",
-       this, aFromSocketProcess));
+  LOG(("HttpChannelChild::ProcessOnStopRequest [this=%p]\n", this));
   MOZ_ASSERT(OnSocketThread());
   mTransferSize = aTiming.transferSize();
   mEncodedBodySize = aTiming.encodedBodySize();
   mDecodedBodySize = aTiming.decodedBodySize();
 
   if (StaticPrefs::network_send_OnDataFinished()) {
-    mEventQ->RunOrEnqueue(MakeUnique<ChannelFunctionEvent>(
+    mEventQ->RunOrEnqueue(std::make_unique<ChannelFunctionEvent>(
         [self = UnsafePtr<HttpChannelChild>(this)]() {
           return self->GetODATarget();
         },
@@ -931,28 +933,12 @@ void HttpChannelChild::ProcessOnStopRequest(
           self->SendOnDataFinished(status);
         }));
   }
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
-      this, [self = UnsafePtr<HttpChannelChild>(this), aChannelStatus, aTiming,
-             aResponseTrailers,
-             consoleReports = CopyableTArray{aConsoleReports.Clone()},
-             aFromSocketProcess]() mutable {
-        self->OnStopRequest(aChannelStatus, aTiming, aResponseTrailers);
-        if (!aFromSocketProcess) {
-          self->DoOnConsoleReport(std::move(consoleReports));
-          self->ContinueOnStopRequest();
-        }
-      }));
-}
-
-void HttpChannelChild::ProcessOnConsoleReport(
-    nsTArray<ConsoleReportCollected>&& aConsoleReports) {
-  LOG(("HttpChannelChild::ProcessOnConsoleReport [this=%p]\n", this));
-  MOZ_ASSERT(OnSocketThread());
-
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this,
-      [self = UnsafePtr<HttpChannelChild>(this),
+      [self = UnsafePtr<HttpChannelChild>(this), aChannelStatus, aTiming,
+       aResponseTrailers,
        consoleReports = CopyableTArray{aConsoleReports.Clone()}]() mutable {
+        self->OnStopRequest(aChannelStatus, aTiming, aResponseTrailers);
         self->DoOnConsoleReport(std::move(consoleReports));
         self->ContinueOnStopRequest();
       }));
@@ -1058,7 +1044,7 @@ void HttpChannelChild::OnStopRequest(
                                  now - mOnStopRequestStartTime);
   }
 
-  mResponseTrailers = MakeUnique<nsHttpHeaderArray>(aResponseTrailers);
+  mResponseTrailers = std::make_unique<nsHttpHeaderArray>(aResponseTrailers);
 
   DoPreOnStopRequest(aChannelStatus);
 
@@ -1444,7 +1430,7 @@ void HttpChannelChild::ProcessOnProgress(const int64_t& aProgress,
                                          const int64_t& aProgressMax) {
   MOZ_ASSERT(OnSocketThread());
   LOG(("HttpChannelChild::ProcessOnProgress [this=%p]\n", this));
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this,
       [self = UnsafePtr<HttpChannelChild>(this), aProgress, aProgressMax]() {
         AutoEventEnqueuer ensureSerialDispatch(self->mEventQ);
@@ -1455,7 +1441,7 @@ void HttpChannelChild::ProcessOnProgress(const int64_t& aProgress,
 void HttpChannelChild::ProcessOnStatus(const nsresult& aStatus) {
   MOZ_ASSERT(OnSocketThread());
   LOG(("HttpChannelChild::ProcessOnStatus [this=%p]\n", this));
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aStatus]() {
         AutoEventEnqueuer ensureSerialDispatch(self->mEventQ);
         self->DoOnStatus(self, aStatus);
@@ -1465,7 +1451,7 @@ void HttpChannelChild::ProcessOnStatus(const nsresult& aStatus) {
 mozilla::ipc::IPCResult HttpChannelChild::RecvFailedAsyncOpen(
     const nsresult& aStatus) {
   LOG(("HttpChannelChild::RecvFailedAsyncOpen [this=%p]\n", this));
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aStatus]() {
         self->FailedAsyncOpen(aStatus);
       }));
@@ -1551,7 +1537,7 @@ mozilla::ipc::IPCResult HttpChannelChild::RecvDeleteSelf() {
     mEventQ->Resume();
   }
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this,
       [self = UnsafePtr<HttpChannelChild>(this)]() { self->DeleteSelf(); }));
   return IPC_OK();
@@ -1597,7 +1583,7 @@ void HttpChannelChild::DoNotifyListener(bool aUseEventQueue) {
   StoreOnStartRequestCalled(true);
 
   if (aUseEventQueue) {
-    mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+    mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
         this, [self = UnsafePtr<HttpChannelChild>(this)] {
           self->ContinueDoNotifyListener();
         }));
@@ -1808,7 +1794,7 @@ mozilla::ipc::IPCResult HttpChannelChild::RecvRedirect1Begin(
   // Cookies headers should not be visible to the child process
   MOZ_ASSERT(!nsHttpResponseHead(aResponseHead).HasHeader(nsHttp::Set_Cookie));
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aRegistrarId,
              newUri = RefPtr{aNewUri}, aNewLoadFlags, aRedirectFlags,
              aLoadInfoForwarder, aResponseHead = std::move(aResponseHead),
@@ -1846,7 +1832,7 @@ nsresult HttpChannelChild::SetupRedirect(nsIURI* uri,
   NS_ENSURE_SUCCESS(rv, rv);
 
   // We won't get OnStartRequest, set cookies here.
-  mResponseHead = MakeUnique<nsHttpResponseHead>(*responseHead);
+  mResponseHead = std::make_unique<nsHttpResponseHead>(*responseHead);
 
   bool rewriteToGET = HttpBaseChannel::ShouldRewriteRedirectToGET(
       mResponseHead->Status(), mRequestHead.ParsedMethod());
@@ -1929,7 +1915,7 @@ mozilla::ipc::IPCResult HttpChannelChild::RecvRedirect3Complete() {
   nsCOMPtr<nsIChannel> redirectChannel =
       do_QueryInterface(mRedirectChannelChild);
   MOZ_ASSERT(redirectChannel);
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), redirectChannel]() {
         nsresult rv = NS_OK;
         (void)self->GetStatus(&rv);
@@ -1970,7 +1956,7 @@ mozilla::ipc::IPCResult HttpChannelChild::RecvRedirectFailed(
     const nsresult& status) {
   LOG(("HttpChannelChild::RecvRedirectFailed this=%p status=%X\n", this,
        static_cast<uint32_t>(status)));
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), status]() {
         nsCOMPtr<nsIRedirectResultListener> vetoHook;
         self->GetCallback(vetoHook);
@@ -2004,7 +1990,7 @@ void HttpChannelChild::ProcessNotifyClassificationFlags(
        static_cast<int>(aIsThirdParty), aClassificationFlags, this));
   MOZ_ASSERT(OnSocketThread());
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aClassificationFlags,
              aIsThirdParty]() {
         self->AddClassificationFlags(aClassificationFlags, aIsThirdParty);
@@ -2017,7 +2003,7 @@ void HttpChannelChild::ProcessSetClassifierMatchedInfo(
   LOG(("HttpChannelChild::ProcessSetClassifierMatchedInfo [this=%p]\n", this));
   MOZ_ASSERT(OnSocketThread());
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this,
       [self = UnsafePtr<HttpChannelChild>(this), aList = nsCString(aList),
        aProvider = nsCString(aProvider), aFullHash = nsCString(aFullHash)]() {
@@ -2039,7 +2025,7 @@ void HttpChannelChild::ProcessSetClassifierMatchedTrackingInfo(
     fullhashes.AppendElement(token);
   }
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this),
              lists = CopyableTArray{std::move(lists)},
              fullhashes = CopyableTArray{std::move(fullhashes)}]() {
@@ -2178,9 +2164,6 @@ HttpChannelChild::ConnectParent(uint32_t registrarId) {
   mEventQ->Suspend();
   MOZ_ASSERT(!mSuspendForWaitCompleteRedirectSetup);
   mSuspendForWaitCompleteRedirectSetup = true;
-
-  // Connect to socket process after mEventQ is suspended.
-  MaybeConnectToSocketProcess();
 
   return NS_OK;
 }
@@ -2462,7 +2445,7 @@ HttpChannelChild::AsyncOpen(nsIStreamListener* aListener) {
                                                /*showThisProps=*/false);
       if (chars) {
         size_t len = strlen(chars.get());
-        mCallStack = mozilla::MakeUnique<char[]>(len + 1);
+        mCallStack = std::make_unique<char[]>(len + 1);
         memcpy(mCallStack.get(), chars.get(), len + 1);
       }
     }
@@ -2838,8 +2821,6 @@ nsresult HttpChannelChild::ContinueAsyncOpen() {
     mEverHadBgChildAtAsyncOpen = true;
 #endif
   }
-
-  MaybeConnectToSocketProcess();
 
   return NS_OK;
 }
@@ -3331,17 +3312,12 @@ NS_IMETHODIMP
 HttpChannelChild::RemoveCorsPreflightCacheEntry(
     nsIURI* aURI, nsIPrincipal* aPrincipal,
     const OriginAttributes& aOriginAttributes) {
-  PrincipalInfo principalInfo;
   MOZ_ASSERT(aURI, "aURI should not be null");
-  nsresult rv = PrincipalToPrincipalInfo(aPrincipal, &principalInfo);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
   bool result = false;
   // Be careful to not attempt to send a message to the parent after the
   // actor has been destroyed.
   if (CanSend()) {
-    result = SendRemoveCorsPreflightCacheEntry(aURI, principalInfo,
+    result = SendRemoveCorsPreflightCacheEntry(aURI, WrapNotNull(aPrincipal),
                                                aOriginAttributes);
   }
   return result ? NS_OK : NS_ERROR_FAILURE;
@@ -3532,7 +3508,7 @@ void HttpChannelChild::CancelOnMainThread(nsresult aRv,
   // event in the front of mEventQ to make sure nsIStreamListener not receiving
   // any ODA/OnStopRequest callbacks.
   nsCString reason(aReason);
-  mEventQ->PrependEvent(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->PrependEvent(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this,
       [self = UnsafePtr<HttpChannelChild>(this), aRv,
        reason = std::move(reason)]() { self->CancelWithReason(aRv, reason); }));
@@ -3582,7 +3558,7 @@ void HttpChannelChild::ProcessAttachStreamFilter(
   LOG(("HttpChannelChild::ProcessAttachStreamFilter [this=%p]\n", this));
   MOZ_ASSERT(OnSocketThread());
 
-  mEventQ->RunOrEnqueue(MakeUnique<AttachStreamFilterEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<AttachStreamFilterEvent>(
       this, GetNeckoTarget(), std::move(aEndpoint)));
 }
 
@@ -3599,7 +3575,7 @@ void HttpChannelChild::ProcessDetachStreamFilters() {
   LOG(("HttpChannelChild::ProcessDetachStreamFilter [this=%p]\n", this));
   MOZ_ASSERT(OnSocketThread());
 
-  mEventQ->RunOrEnqueue(MakeUnique<NeckoTargetChannelFunctionEvent>(
+  mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this)]() {
         self->OnDetachStreamFilters();
       }));
@@ -3721,41 +3697,6 @@ void HttpChannelChild::DoDiagnosticAssertWhenOnStopNotCalledOnDestroy() {
 #ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
   mDoDiagnosticAssertWhenOnStopNotCalledOnDestroy = true;
 #endif
-}
-
-void HttpChannelChild::MaybeConnectToSocketProcess() {
-  if (!nsIOService::UseSocketProcess()) {
-    return;
-  }
-
-  if (!StaticPrefs::network_send_ODA_to_content_directly()) {
-    return;
-  }
-
-  RefPtr<HttpBackgroundChannelChild> bgChild;
-  {
-    MutexAutoLock lock(mBgChildMutex);
-    bgChild = mBgChild;
-  }
-  SocketProcessBridgeChild::GetSocketProcessBridge()->Then(
-      GetCurrentSerialEventTarget(), __func__,
-      [bgChild, channelId = ChannelId()](
-          const RefPtr<SocketProcessBridgeChild>& aBridge) {
-        Endpoint<PBackgroundDataBridgeParent> parentEndpoint;
-        Endpoint<PBackgroundDataBridgeChild> childEndpoint;
-        PBackgroundDataBridge::CreateEndpoints(&parentEndpoint, &childEndpoint);
-        aBridge->SendInitBackgroundDataBridge(std::move(parentEndpoint),
-                                              channelId);
-
-        gSocketTransportService->Dispatch(
-            NS_NewRunnableFunction(
-                "HttpBackgroundChannelChild::CreateDataBridge",
-                [bgChild, endpoint = std::move(childEndpoint)]() mutable {
-                  bgChild->CreateDataBridge(std::move(endpoint));
-                }),
-            NS_DISPATCH_NORMAL);
-      },
-      []() { NS_WARNING("Failed to create SocketProcessBridgeChild"); });
 }
 
 NS_IMETHODIMP

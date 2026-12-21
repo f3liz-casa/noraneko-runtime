@@ -5,6 +5,7 @@
 package mozilla.components.feature.listentopage.playback
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -13,11 +14,14 @@ import android.os.Looper
 import android.os.Process
 import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
@@ -46,12 +50,38 @@ class ListenMediaSessionServiceTest {
 
     @After
     fun tearDown() {
-        services.forEach { runCatching { it.destroy() } }
+        services.forEach {
+            try {
+                it.destroy()
+            } catch (_: Throwable) {}
+        }
         shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test
     fun `test that swiping the app out of the recents list ends the service`() {
+        val service = startService()
+
+        service.onTaskRemoved(null)
+
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    //  Test to cover scenario where Listen to page is opened from a shortcut - bug 2086312
+    @OptIn(UnstableApi::class)
+    @Test
+    fun `test that removing a task excluded from recents leaves the reading playing`() {
+        val service = startReading()
+
+        service.onTaskRemoved(taskExcludedFromRecents())
+
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertTrue(service.isPlaybackOngoing)
+    }
+
+    //  Test to cover scenario where Listen to page is opened from a shortcut - bug 2086312
+    @Test
+    fun `test that removing a task excluded from recents ends the service when nothing is playing`() {
         val service = startService()
 
         service.onTaskRemoved(null)
@@ -69,6 +99,22 @@ class ListenMediaSessionServiceTest {
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
 
+    /**
+     * A stale notification or a headset play key starts the service as a foreground service. Android crashes the app
+     * unless the service then calls `startForeground`, even when it has nothing to play.
+     */
+    @Test
+    fun `test that a play intent reaching a service with nothing to play takes the foreground and ends`() {
+        val service = startService()
+
+        service.onStartCommand(mediaButton(KeyEvent.KEYCODE_MEDIA_PLAY), 0, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Robolectric forgets the foreground notification once it is removed, so this checks for its removal.
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
     @Test
     fun `test that dismissing the notification ends the service`() {
         val service = startService()
@@ -81,11 +127,29 @@ class ListenMediaSessionServiceTest {
 
     @Test
     fun `test that a notification control leaves the service running`() {
-        val service = startService()
+        val service = startReading()
 
         service.onStartCommand(mediaButton(), 0, 1)
 
         assertFalse(shadowOf(service).isStoppedBySelf)
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test
+    fun `test that a notification update landing after the playback ended takes the notification away`() {
+        val service = startService()
+        val session = checkNotNull(service.onGetSession(controllerFrom(testContext.packageName)))
+        val notificationManager = testContext.getSystemService(NotificationManager::class.java)
+        service.onTaskRemoved(null)
+
+        val notification =
+            NotificationCompat.Builder(testContext, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID)
+                .setSmallIcon(iconsR.drawable.mozac_ic_logo_firefox_24)
+                .build()
+        notificationManager.notify(LISTEN_NOTIFICATION_ID, notification)
+        service.onUpdateNotificationAsync(session, false)
+
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
     }
 
     @OptIn(UnstableApi::class)
@@ -211,15 +275,43 @@ class ListenMediaSessionServiceTest {
         Robolectric.buildService(ListenMediaSessionService::class.java).create().also { services.add(it) }.get()
 
     @OptIn(UnstableApi::class)
-    private fun startSession(): MediaSession = checkNotNull(startService().onGetSession(mock()))
+    private fun startSession(): MediaSession =
+        checkNotNull(startService().onGetSession(controllerFrom(testContext.packageName)))
+
+    /**
+     * A service that media3 has put in the foreground because its session is reading. The session is added the way a
+     * controller binding to the service adds it, and the player is held buffering a seek so that it counts as playing
+     * without any audio to load.
+     */
+    @OptIn(UnstableApi::class)
+    private fun startReading(): ListenMediaSessionService {
+        val service = startService()
+        val session = checkNotNull(service.onGetSession(controllerFrom(testContext.packageName)))
+        service.addSession(session)
+        val player = session.player as SessionPlayer
+
+        player.setMediaItem(MediaItem.fromUri("file:///chunk"))
+        player.playWhenReady = true
+        player.bufferAt(0)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        check(service.isPlaybackOngoing) { "The reading did not bring the service to the foreground" }
+        return service
+    }
+
+    /**
+     * The task of an activity with `excludeFromRecents`, such as the one a launcher shortcut opens the app through,
+     * which Android drops from the recents list once another task is in front of it.
+     */
+    private fun taskExcludedFromRecents() =
+        Intent(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
 
     private fun playerAt(speed: Float): Player = mock {
         whenever(this.playbackParameters).thenReturn(PlaybackParameters(speed))
     }
 
-    private fun mediaButton() =
-        Intent(Intent.ACTION_MEDIA_BUTTON)
-            .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))
+    private fun mediaButton(keyCode: Int = KeyEvent.KEYCODE_MEDIA_STOP) =
+        Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
 
     // Media3 rejects a session activity that does not start one, so this stands in for whatever the app opens a tab
     // with.

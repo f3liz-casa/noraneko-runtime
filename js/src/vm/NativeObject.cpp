@@ -463,10 +463,19 @@ bool NativeObject::addDenseElementPure(JSContext* cx, NativeObject* obj) {
   MOZ_ASSERT_IF(obj->is<ArrayObject>(),
                 obj->as<ArrayObject>().lengthIsWritable());
 
+  // We can't call Watchtower::watchFirstDenseElementAdd here because it can pop
+  // fuses, so fall back to the VM. This can only happen until the fuse is
+  // popped, which the VM does when it adds the element, so it's very rare in
+  // practice.
+  uint32_t oldCapacity = obj->getDenseCapacity();
+  if (MOZ_UNLIKELY(oldCapacity == 0 &&
+                   Watchtower::watchesFirstDenseElementAdd(obj))) {
+    return false;
+  }
+
   // growElements will report OOM also if the number of dense elements will
   // exceed MAX_DENSE_ELEMENTS_COUNT. See goodElementsAllocationAmount.
-  uint32_t oldCapacity = obj->getDenseCapacity();
-  if (MOZ_UNLIKELY(!obj->growElements(cx, oldCapacity + 1))) {
+  if (MOZ_UNLIKELY(!obj->growElementsNoWatchtowerCheck(cx, oldCapacity + 1))) {
     cx->recoverFromOutOfMemory();
     return false;
   }
@@ -490,7 +499,7 @@ void NativeObject::shrinkSlots(JSContext* cx, uint32_t oldCapacity,
   uint32_t oldAllocated = ObjectSlots::allocCount(oldCapacity);
 
   if (newCapacity == 0 && uid == 0) {
-    if (gc::IsBufferAlloc(oldHeaderSlots)) {
+    if (gc::IsGCPointerBufferAlloc(oldHeaderSlots)) {
       gc::FreeBuffer(zone(), oldHeaderSlots);
     }
     // dictionarySlotSpan is initialized to the correct value by the callers.
@@ -883,6 +892,14 @@ bool NativeObject::goodElementsAllocationAmount(JSContext* cx,
 }
 
 bool NativeObject::growElements(JSContext* cx, uint32_t reqCapacity) {
+  if (getDenseCapacity() == 0) {
+    Watchtower::watchFirstDenseElementAdd(cx, this);
+  }
+  return growElementsNoWatchtowerCheck(cx, reqCapacity);
+}
+
+bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
+                                                 uint32_t reqCapacity) {
   MOZ_ASSERT(isExtensible());
   MOZ_ASSERT(canHaveNonEmptyElements());
 
@@ -1630,7 +1647,7 @@ bool js::NativeDefineProperty(JSContext* cx, Handle<NativeObject*> obj,
         return result.fail(JSMSG_CANT_REDEFINE_PROP);
       }
 
-      return ArraySetLength(cx, arr, id, desc_, result);
+      return ArraySetLength(cx, arr, desc_, result);
     }
 
     // 10.4.2.1 step 2. Don't extend a fixed-length array.
@@ -2135,7 +2152,8 @@ static bool GetCustomDataProperty(JSContext* cx, HandleObject obj, HandleId id,
 
   const JSClass* clasp = obj->getClass();
   if (clasp == &ArrayObject::class_) {
-    if (!ArrayLengthGetter(cx, obj, id, vp)) {
+    MOZ_ASSERT(id.isAtom(cx->names().length));
+    if (!ArrayLengthGetter(cx, obj.as<ArrayObject>(), vp)) {
       return false;
     }
   } else if (clasp == &MappedArgumentsObject::class_) {
@@ -2421,7 +2439,8 @@ static bool SetCustomDataProperty(JSContext* cx, HandleObject obj, HandleId id,
 
   const JSClass* clasp = obj->getClass();
   if (clasp == &ArrayObject::class_) {
-    return ArrayLengthSetter(cx, obj, id, v, result);
+    MOZ_ASSERT(id.isAtom(cx->names().length));
+    return ArrayLengthSetter(cx, obj.as<ArrayObject>(), v, result);
   }
   if (clasp == &MappedArgumentsObject::class_) {
     return MappedArgSetter(cx, obj, id, v, result);

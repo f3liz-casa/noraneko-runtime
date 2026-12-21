@@ -14,6 +14,7 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/Span.h"
+#include "mozilla/WeakPtr.h"
 
 #include "mozilla/dom/BindingDeclarations.h"
 #include "mozilla/dom/LocationBase.h"
@@ -70,6 +71,7 @@ class ContentParent;
 class Element;
 struct LoadingSessionHistoryInfo;
 class Location;
+class NavigationReactivationData;
 template <typename>
 struct Nullable;
 class PreviousSessionHistoryInfo;
@@ -280,8 +282,8 @@ struct EmbedderColorSchemes {
   /* DevTools override for prefers-color-scheme */                             \
   FIELD(PrefersColorSchemeOverride, dom::PrefersColorSchemeOverride,           \
         {.mTopOnly = true, .mCanSet = CanSet::Unrestricted})                   \
-  FIELD(LanguageOverride, nsCString,                                           \
-        {.mTopOnly = true, .mCanSet = CanSet::Unrestricted})                   \
+  FIELD(LanguageOverrideInternal, nsCString,                                   \
+        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
   FIELD(TimezoneOverride, nsString,                                            \
         {.mTopOnly = true, .mCanSet = CanSet::Unrestricted})                   \
   /* DevTools override for prefers-reduced-motion */                           \
@@ -379,7 +381,9 @@ struct EmbedderColorSchemes {
 // Trees of BrowsingContexts should only ever contain nodes of the
 // same BrowsingContext::Type. This is enforced by asserts in the
 // BrowsingContext::Create* methods.
-class BrowsingContext : public nsILoadContext, public nsWrapperCache {
+class BrowsingContext : public nsILoadContext,
+                        public nsWrapperCache,
+                        public SupportsWeakPtr {
   MOZ_DECL_SYNCED_CONTEXT(BrowsingContext, MOZ_EACH_BC_FIELD)
   NS_INLINE_DECL_STATIC_IID(NS_DOM_BROWSINGCONTEXT_IID)
 
@@ -984,6 +988,7 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
     // deserialized before other BrowsingContext in the BrowsingContextGroup
     // have been initialized.
     uint64_t mParentId = 0;
+    uint64_t mOpenerInnerWindowId = 0;
     already_AddRefed<WindowContext> GetParent();
     uint64_t GetOpenerId() const { return mFields.Get<IDX_OpenerId>(); }
     uint64_t GetBrowserId() const { return mFields.Get<IDX_BrowserId>(); }
@@ -1078,8 +1083,7 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
                                     SessionHistoryInfo* aInfo,
                                     SessionHistoryInfo* aPreviousActiveEntry,
                                     uint32_t aLoadType,
-                                    uint32_t aUpdatedCacheKey,
-                                    bool aUpdateLength = true);
+                                    uint32_t aUpdatedCacheKey);
 
   // Replace the active entry for this browsing context. This is used for
   // implementing history.replaceState and same document navigations.
@@ -1162,9 +1166,14 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
     aOverride = GetMediumOverride();
   }
 
+  const nsCString& GetLanguageOverride() const {
+    return GetLanguageOverrideInternal();
+  }
   void GetLanguageOverride(nsACString& aLanguageOverride) const {
     aLanguageOverride = GetLanguageOverride();
   }
+  void SetLanguageOverride(const nsACString& aLanguageOverride,
+                           ErrorResult& aRv);
 
   void GetTimezoneOverride(nsAString& aTimezoneOverride) const {
     aTimezoneOverride = GetTimezoneOverride();
@@ -1199,8 +1208,7 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
 
   MOZ_CAN_RUN_SCRIPT
   void ReactivateDocuments(
-      const Maybe<SessionHistoryInfo>& aReactivatedEntry,
-      const nsTArray<SessionHistoryInfo>& aNewSHEs,
+      const nsTArray<NavigationReactivationData>& aReactivationData,
       const Maybe<PreviousSessionHistoryInfo>& aPreviousEntryForActivation);
 
   MOZ_CAN_RUN_SCRIPT
@@ -1412,7 +1420,7 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
 
   void PresContextAffectingFieldChanged();
 
-  void DidSet(FieldIndex<IDX_LanguageOverride>, nsCString&& aOldValue);
+  void DidSet(FieldIndex<IDX_LanguageOverrideInternal>, nsCString&& aOldValue);
 
   void DidSet(FieldIndex<IDX_TimezoneOverride>, nsString&& aOldValue);
 
@@ -1515,6 +1523,8 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
     }
   }
 
+  static void UnregisterBrowserId(BrowsingContext* aBrowsingContext);
+
   // Allow if the process attemping to set field is the same as the owning
   // process. Deprecated. New code that might use this should generally be moved
   // to WindowContext or be settable only by the parent process.
@@ -1541,6 +1551,10 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
 
   // Unique id identifying BrowsingContext
   const uint64_t mBrowsingContextId;
+
+  // The key under which this context was last added to the current top by
+  // BrowserId map.
+  Maybe<uint64_t> mCurrentTopBrowserIdKey;
 
   RefPtr<BrowsingContextGroup> mGroup;
   RefPtr<WindowContext> mParentWindow;

@@ -228,6 +228,18 @@ impl Store {
             .collect())
     }
 
+    /// Get a single credit card without decrypting it.
+    ///
+    /// Like `list_credit_card_candidates()` this never touches the encryption
+    /// key, so it cannot prompt for a primary password. Use `get_credit_card()`
+    /// when the card's number or CVV is needed.
+    #[handle_error(Error)]
+    pub fn get_credit_card_candidate(&self, guid: String) -> ApiResult<CreditCardCandidate> {
+        let db = self.lock_db()?;
+        let credit_card = credit_cards::get_credit_card(&db.writer, &Guid::new(&guid))?;
+        Ok(CreditCardCandidate::from(credit_card))
+    }
+
     #[handle_error(Error)]
     pub fn count_all_credit_cards(&self) -> ApiResult<i64> {
         let count = credit_cards::count_all_credit_cards(&self.lock_db()?.writer)?;
@@ -672,12 +684,44 @@ mod tests {
             .update_credit_card(
                 card.guid.clone(),
                 UpdatableCreditCardFields {
-                    cc_cvv: None,
+                    cc_cvv: Some(String::new()),
                     ..fields
                 },
             )
             .unwrap();
         assert_eq!(store.get_credit_card(card.guid).unwrap().cc_cvv, None);
+    }
+
+    #[test]
+    fn test_update_without_cvv_keeps_it() {
+        ensure_initialized();
+        let store = Store::new_shared_memory("cvv-kept-on-update", test_encdec()).unwrap();
+        let fields = UpdatableCreditCardFields {
+            cc_name: "jane doe".to_string(),
+            cc_number: "4111111111117629".to_string(),
+            cc_cvv: Some("123".to_string()),
+            cc_exp_month: 1,
+            cc_exp_year: 2030,
+            cc_type: "visa".to_string(),
+        };
+        let card = store.add_credit_card(fields.clone()).unwrap();
+
+        // A caller that does not know about CVVs edits other fields.
+        store
+            .update_credit_card(
+                card.guid.clone(),
+                UpdatableCreditCardFields {
+                    cc_name: "jane q doe".to_string(),
+                    cc_exp_year: 2031,
+                    cc_cvv: None,
+                    ..fields
+                },
+            )
+            .unwrap();
+        let updated = store.get_credit_card(card.guid.clone()).unwrap();
+        assert_eq!(updated.cc_name, "jane q doe");
+        assert_eq!(updated.cc_exp_year, 2031);
+        assert_eq!(updated.cc_cvv.as_deref(), Some("123"));
     }
 
     #[test]
@@ -783,6 +827,24 @@ mod tests {
         assert!(candidates[0].has_cvv);
         assert_eq!(candidates[1].cc_name, "john doe");
         assert!(!candidates[1].has_cvv);
+
+        let candidate = store
+            .get_credit_card_candidate(with_cvv.guid.to_string())
+            .unwrap();
+        assert_eq!(candidate.guid, with_cvv.guid.to_string());
+        assert_eq!(candidate.cc_name, "jane doe");
+        assert_eq!(candidate.cc_number_last_4, "7629");
+        assert!(candidate.has_cvv);
+        let candidate = store
+            .get_credit_card_candidate(without_cvv.guid.to_string())
+            .unwrap();
+        assert_eq!(candidate.cc_name, "john doe");
+        assert!(!candidate.has_cvv);
+
+        assert!(matches!(
+            store.get_credit_card_candidate(sync_guid::Guid::random().to_string()),
+            Err(crate::error::AutofillApiError::NoSuchRecord { .. })
+        ));
     }
 
     #[test]

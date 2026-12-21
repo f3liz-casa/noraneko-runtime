@@ -35,6 +35,7 @@ pub struct Device {
     pub upcoming_requests: VecDeque<Vec<u8>>,
     pub upcoming_responses: VecDeque<Result<Box<dyn Any>, HIDError>>,
     pub shared_secret: Option<SharedSecret>,
+    ctap2_failed: bool,
 }
 
 impl Device {
@@ -95,6 +96,7 @@ impl Device {
             upcoming_requests: VecDeque::new(),
             upcoming_responses: VecDeque::new(),
             shared_secret: None,
+            ctap2_failed: false,
         })
     }
 
@@ -102,6 +104,14 @@ impl Device {
     pub fn new_pre_inited(
         parameters: <Device as HIDDevice>::BuildParameters,
         capabilities: Capability,
+    ) -> Device {
+        Self::new_pre_inited_capabilities(parameters, capabilities.bits())
+    }
+
+    /// Create a new, pre-initialized mock authenticator, with the `capabilities` as a raw [`u8`].
+    pub fn new_pre_inited_capabilities(
+        parameters: <Device as HIDDevice>::BuildParameters,
+        capabilities: u8,
     ) -> Device {
         let mut device = Device::new(parameters).unwrap();
         let mut cid = [0u8; 4];
@@ -119,18 +129,10 @@ impl Device {
         msg.extend(&cid);
         msg.push(2); // CTAPHID protocol version identifir
         msg.extend([1, 0, 0]); // Device version numbber
-        msg.push(capabilities.bits());
+        msg.push(capabilities);
         device.add_read(&msg, 0);
 
         HIDDevice::pre_init(&mut device).expect("pre_init");
-        assert_eq!(
-            capabilities.contains(Capability::NMSG),
-            !device.supports_ctap1()
-        );
-        assert_eq!(
-            capabilities.contains(Capability::CBOR),
-            device.supports_ctap2()
-        );
         device
     }
 }
@@ -212,6 +214,7 @@ impl HIDDevice for Device {
             upcoming_requests: VecDeque::new(),
             upcoming_responses: VecDeque::new(),
             shared_secret: None,
+            ctap2_failed: false,
         })
     }
 
@@ -364,5 +367,14 @@ impl FidoDevice for Device {
         } else {
             Err(HIDError::UnexpectedVersion)
         }
+    }
+
+    fn get_ctap2_failed(&self) -> bool {
+        self.ctap2_failed
+    }
+
+    fn set_ctap2_failed(&mut self) -> Result<(), HIDError> {
+        self.ctap2_failed = true;
+        Ok(())
     }
 }

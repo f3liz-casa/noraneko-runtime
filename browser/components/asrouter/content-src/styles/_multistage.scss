@@ -267,6 +267,20 @@ html {
       }
     }
   }
+
+  .screen[pos='center-large'][fullscreen] {
+    .embedded-backup-restore-container {
+      margin: 0.5em 1em;
+    }
+
+    .info-tile {
+      background-color: light-dark(var(--color-violet-desaturated-10), var(--color-violet-desaturated-80));
+    }
+
+    .cta-paragraph-icon {
+      color: var(--icon-color-information);
+    }
+  }
 }
 
 .onboardingContainer {
@@ -534,6 +548,96 @@ html {
 
               color: var(--button-text-color);
               border: none;
+            }
+          }
+
+          .language-switcher-container {
+            width: 100%;
+            margin: 16px auto;
+
+            .primary {
+              margin-bottom: 5px;
+              width: 72%;
+            }
+          }
+
+          .rtamo-icon-wrapper {
+            display: flex;
+            margin: auto;
+            background: light-dark(var(--color-violet-desaturated-10), var(--color-violet-desaturated-80));
+            border-radius: var(--border-radius-xlarge);
+
+            .logo-separator {
+              background: url('chrome://global/skin/icons/close.svg') center center / 100% no-repeat;
+              height: 12px;
+              width: 12px;
+              margin-block: auto;
+              fill: currentColor;
+              -moz-context-properties: fill;
+            }
+          }
+
+          .rtamo-icon {
+            text-align: center;
+            margin-inline: 40px 10px;
+
+            .brand-logo {
+              height: 60px;
+              margin-block: 40px;
+            }
+
+            .rtamo-theme-icon {
+              max-height: unset;
+              height: 60px;
+              width: 60px;
+              margin-block: 40px;
+              object-fit: cover;
+              object-position: -54px;
+            }
+          }
+
+          .rtamo-logo {
+            margin-inline: 10px 40px;
+
+            .brand-logo {
+              height: 60px;
+              margin-block: 40px;
+            }
+          }
+
+          .loader {
+            width: 1em;
+            height: 1em;
+            border: 3px solid var(--button-text-color-primary);
+            border-bottom-color: transparent;
+            border-radius: var(--border-radius-circle);
+            box-sizing: border-box;
+            animation: rotation 1s linear infinite;
+            margin: auto;
+          }
+
+          @keyframes rotation {
+            0% {
+              transform: rotate(0deg);
+            }
+
+            100% {
+              transform: rotate(360deg);
+            }
+          }
+
+          .loaderContainer {
+            display: flex;
+            padding: 1.5px 37.5px;
+            margin: auto;
+          }
+
+          .install-button-wrapper {
+            button {
+              margin-block: var(--space-large) 0;
+              padding-block: var(--space-small);
+              width: 100%;
+              max-width: 450px;
             }
           }
         }
@@ -1279,6 +1383,8 @@ html {
       --card-stack-secondary-height: 150px;
       --card-stack-flare-x: calc(var(--card-stack-secondary-width) / 2);
       --card-stack-border: 1px solid var(--card-border-color);
+      // border-radius-xlarge is only defined within nova styles
+      --card-stack-border-radius: var(--border-radius-xlarge, 24px);
       // Resting offsets of the two cards drawn behind the front one.
       --card-stack-layer-1-offset: 8px;
       --card-stack-layer-2-offset: 16px;
@@ -1301,7 +1407,7 @@ html {
         --card-stack-border: 1px solid var(--text-color);
       }
 
-      border-radius: var(--border-radius-medium);
+      border-radius: var(--card-stack-border-radius);
       box-sizing: border-box;
       height: 204px;
       min-height: 204px;
@@ -1322,7 +1428,7 @@ html {
         position: absolute;
         box-sizing: border-box;
         border: var(--card-stack-border);
-        border-radius: var(--border-radius-medium);
+        border-radius: var(--card-stack-border-radius);
       }
 
       .card-stack-front {
@@ -1385,20 +1491,53 @@ html {
         align-items: center;
         justify-content: center;
         background-color: transparent;
-        border-start-start-radius: var(--border-radius-medium);
-        border-end-start-radius: var(--border-radius-medium);
+        border-start-start-radius: var(--card-stack-border-radius);
+        border-end-start-radius: var(--card-stack-border-radius);
         border-start-end-radius: 0;
         border-end-end-radius: 0;
         overflow: hidden;
 
+        &.card-stack-image-float {
+          background: var(--card-stack-bkg);
+        }
+
+        &.card-stack-image-bleed {
+          background: var(--card-stack-bkg);
+
+          @container card-stack (width <= #{$card-stack-narrow-width}) {
+            background: var(--card-stack-bkg-uncropped);
+          }
+        }
+
+        &.card-stack-image-banner {
+          background: var(--card-stack-bkg);
+
+          @container card-stack (width <= #{$card-stack-narrow-width}) {
+            background: var(--card-stack-bkg-medium);
+          }
+
+          @container card-stack (width <= #{$card-stack-stacked-width}) {
+            background: var(--card-stack-bkg-small);
+          }
+        }
+
         @container card-stack (width <= #{$card-stack-narrow-width}) {
           width: 180px;
           margin-inline-start: 12px;
+
+          &.card-stack-image-banner {
+            // A banner style image needs to touch the box edge,
+            // we can also compensate for the width so the text
+            // and buttons don't move
+            width: 192px;
+            margin-inline-start: auto;
+            background-position-y: bottom;
+          }
         }
 
         @container card-stack (width <= #{$card-stack-stacked-width}) {
           height: var(--card-stack-secondary-height);
-          margin-block: 12px;
+          margin-block: 12px 0;
           margin-inline: auto;
         }
       }
@@ -1418,8 +1557,8 @@ html {
           border: none;
           border-start-start-radius: 0;
           border-end-start-radius: 0;
-          border-start-end-radius: var(--border-radius-medium);
-          border-end-end-radius: var(--border-radius-medium);
+          border-start-end-radius: var(--card-stack-border-radius);
+          border-end-end-radius: var(--card-stack-border-radius);
           overflow: hidden;
           box-shadow: none;
           display: flex;
@@ -1430,11 +1569,16 @@ html {
           padding-block: var(--space-xxlarge);
           width: auto;
 
+          @container card-stack (width <= #{$card-stack-stacked-width}) {
+            padding-block: var(--space-xlarge);
+          }
+
           .main-content-inner {
             justify-content: center;
 
             @container card-stack (width <= #{$card-stack-stacked-width}) {
               align-items: center;
+              padding-block: var(--space-large);
             }
           }
         }
@@ -1466,6 +1610,7 @@ html {
         h2 {
           font-size: var(--font-size-small);
           font-weight: var(--font-weight);
+          color: var(--text-color-deemphasized);
         }
       }
 
@@ -1484,6 +1629,18 @@ html {
           font-size: var(--font-size-root);
           font-weight: var(--font-weight-semibold);
           line-height: 1;
+        }
+
+        @container card-stack (width <= #{$card-stack-stacked-width}) {
+          flex-direction: column;
+          gap: var(--space-xxsmall);
+          width: 100%;
+
+          .primary,
+          .secondary,
+          .secondary-cta {
+            width: inherit;
+          }
         }
       }
 
@@ -1511,7 +1668,7 @@ html {
         }
 
         .section-main .main-content {
-          border-radius: var(--border-radius-medium);
+          border-radius: var(--card-stack-border-radius);
         }
 
         .welcome-text {
@@ -1812,17 +1969,6 @@ html {
 
           .main-content-inner {
             min-height: 330px;
-
-            .mobile-download-buttons {
-              padding: 0;
-              margin-inline-start: -5px;
-              display: flex;
-
-              button {
-                cursor: pointer;
-                border-radius: 0;
-              }
-            }
 
             .qr-code-image {
               margin: 5px 0 10px;
@@ -3047,8 +3193,6 @@ html {
       --button-min-height-small: var(--button-min-height);
       --button-padding-block-small: var(--space-xxsmall);
       --button-padding-inline-small: var(--space-medium);
-
-      line-height: 1;
     }
 
     @media (forced-colors: none) and (prefers-contrast: no-preference) {
@@ -3607,7 +3751,11 @@ html {
         @include checkbox-end-grid;
         @include multi-select-card-surface;
 
-        padding: var(--space-xxlarge);
+        // Using fixed padding here instead of --space-xxlarge, since
+        // the token is dependent on the font size of the root. Preonboarding
+        // and onboarding are rendered into different roots (preonboarding is
+        // a modal) and this was computing differently across the surfaces.
+        padding: 22px;
         font-size: 16px;
       }
     }
@@ -3782,40 +3930,6 @@ html {
         background: none;
       }
     }
-
-    .ios button {
-      background-image: url('chrome://app-marketplace-icons/locale/ios.svg');
-    }
-
-    .android button {
-      background-image: url('chrome://app-marketplace-icons/locale/android.png');
-    }
-  }
-
-  .mobile-download-buttons {
-    list-style: none;
-    padding: 10px 0;
-    margin: 0;
-
-    li {
-      display: inline-block;
-
-      button {
-        display: inline-block;
-        height: 45px;
-        width: 152px;
-        background-repeat: no-repeat;
-        background-size: contain;
-        background-position: center;
-        box-shadow: none;
-        border: 0;
-        border-radius: 0;
-      }
-
-      &:not(:first-child) {
-        margin-inline: 5px 0;
-      }
-    }
   }
 
   .onboardingContainer .main-content.no-steps:has(button.content-tiles-header[aria-expanded='false']) {
@@ -3890,10 +4004,10 @@ html {
 
   // The tiles container is inset from the content column, but the action
   // buttons are not, so a full-width primary button overhangs the tiles it
-  // sits under. Put the buttons on the same inset when the screen has tiles.
-  // Buttons that size to their label are centred either way, so this only
-  // moves one that was already stretching the full column.
-  .main-content-inner:has(#content-tiles-container) .action-buttons {
+  // sits under. Put the buttons on the same inset when a center-large screen
+  // has tiles. Buttons that size to their label are centred either way, so
+  // this only moves one that was already stretching the full column.
+  .screen[pos='center-large'] .main-content-inner:has(#content-tiles-container) .action-buttons {
     margin-inline: 48px;
 
     // The gutter that separates side-by-side buttons would push a lone
@@ -5099,11 +5213,11 @@ html {
       flex-shrink: 0;
       width: var(--icon-size-small);
       height: var(--icon-size-small);
-      background: url('chrome://global/skin/media/pause-fill.svg') no-repeat center / contain;
+      background: url('resource://content-accessible/media/pause-fill.svg') no-repeat center / contain;
     }
 
     &.paused::before {
-      background-image: url('chrome://global/skin/media/play-fill.svg');
+      background-image: url('resource://content-accessible/media/play-fill.svg');
     }
 
     &:hover {

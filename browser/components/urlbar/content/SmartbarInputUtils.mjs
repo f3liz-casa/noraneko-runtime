@@ -43,7 +43,7 @@ const lazy = XPCOMUtils.declareLazy({
 const logger = () =>
   UrlbarShared.getLogger({
     prefix: "SmartbarMentionsPanel",
-    maxLogLevelPref: "browser.smartwindow.smartbarMentions.loglevel",
+    maxLogLevelPref: "browser.smartwindow.smartbarMentions.logLevel",
   });
 
 // Debounce delay for the mention suggestions query.
@@ -354,7 +354,7 @@ function setupMentionsPlugin(editorElement, panelList) {
       node.attrs.label,
     ],
     nodeView: node => [
-      "ai-website-chip",
+      "smartwindow-chip",
       {
         ...(node.attrs.type == CONTEXT_MENTION_TYPE.TAB_GROUP
           ? { isTabGroup: true, tabGroupColor: node.attrs.color ?? "" }
@@ -521,7 +521,7 @@ function setupMentionsPlugin(editorElement, panelList) {
     capture: true,
   });
   editorElement.addEventListener(
-    "ai-website-chip:disconnected",
+    "smartwindow-chip:disconnected",
     handleChipDisconnected
   );
 

@@ -24,7 +24,8 @@ class DWPNotificationCallbacks final : public NotificationCallbacksCommon {
 
   DWPNotificationCallbacks(const nsAString& aScope, nsIPrincipal* aPrincipal,
                            IPCNotification aNotification)
-      : NotificationCallbacksCommon(aScope, aPrincipal, aNotification) {}
+      : NotificationCallbacksCommon(aScope, aPrincipal,
+                                    std::move(aNotification)) {}
 
   RefPtr<DeclarativePushPromise> Promise() { return mPromise.Ensure(__func__); }
 
@@ -36,8 +37,10 @@ class DWPNotificationCallbacks final : public NotificationCallbacksCommon {
     return NS_OK;
   }
 
-  NS_IMETHODIMP OnAlertClick(nsIAlertAction* aAction) override {
-    MOZ_TRY(NotificationCallbacksCommon::OnAlertClick(aAction));
+  NS_IMETHODIMP OnAlertClick(
+      nsIAlertAction* aAction,
+      nsIAlertCallbacks::ApplicationState aState) override {
+    MOZ_TRY(NotificationCallbacksCommon::OnAlertClick(aAction, aState));
     return RespondOnClick(aAction);
   }
 

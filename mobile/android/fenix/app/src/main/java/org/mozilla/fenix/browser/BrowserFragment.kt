@@ -84,7 +84,6 @@ import org.mozilla.fenix.onboarding.OnboardingFragmentDirections
 import org.mozilla.fenix.onboarding.OnboardingReason
 import org.mozilla.fenix.onboarding.OnboardingTelemetryRecorder
 import org.mozilla.fenix.onboarding.continuous.ContinuousOnboardingFeature
-import org.mozilla.fenix.pdf.PdfToolsIntegration
 import org.mozilla.fenix.settings.downloads.DownloadLocationManager
 import org.mozilla.fenix.summarization.SummarizationNavigator
 import org.mozilla.fenix.termsofuse.store.Surface
@@ -97,7 +96,6 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
     private val openInAppOnboardingObserver = ViewBoundFeatureWrapper<OpenInAppOnboardingObserver>()
     private val translationsBinding = ViewBoundFeatureWrapper<TranslationsBinding>()
     private val translationsBannerIntegration = ViewBoundFeatureWrapper<TranslationsBannerIntegration>()
-    private val pdfToolsIntegration = ViewBoundFeatureWrapper<PdfToolsIntegration>()
     private val listenSheetIntegration = ViewBoundFeatureWrapper<ListenSheetIntegration>()
     private val powerSavingModeReaderViewBinding = ViewBoundFeatureWrapper<PowerSavingModeReaderViewBinding>()
     private val continuousOnboardingFeature = ViewBoundFeatureWrapper<ContinuousOnboardingFeature>()
@@ -169,7 +167,6 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
 
         initBrowserToolbarComposableUpdates(view)
         initTranslationsUpdates(context = context, rootView = view)
-        initPdfTools(context = context, rootView = view)
         initListenSheet(context = context, rootView = view)
         initContinuousOnboardingFeature()
 
@@ -211,7 +208,11 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
     }
 
     private fun setupToolbarSwipeBehavior(settings: Settings, components: Components) {
-        if (!settings.isTabStripEnabled && settings.isSwipeToolbarToSwitchTabsEnabled) {
+        if (
+            !settings.isTabStripEnabled &&
+                !settings.shouldShowTabGroupsStrip &&
+                settings.isSwipeToolbarToSwitchTabsEnabled
+        ) {
             binding.gestureLayout.addGestureListener(
                 ToolbarHorizontalGesturesHandler(
                     activity = requireActivity(),
@@ -347,27 +348,10 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
         }
     }
 
-    private fun initPdfTools(context: Context, rootView: View) {
-        val settings = context.components.settings
-        if (!settings.enablePdfTools) {
-            return
-        }
-
-        pdfToolsIntegration.set(
-            feature =
-                PdfToolsIntegration(
-                    container = binding.browserLayout,
-                    browserStore = context.components.core.store,
-                    isAddressBarAtBottom = settings.toolbarPosition == ToolbarPosition.BOTTOM,
-                ),
-            owner = this,
-            view = rootView,
-        )
-    }
-
     private fun initListenSheet(context: Context, rootView: View) {
         val settings = context.components.settings
-        if (!settings.listenToPageFeatureFlagEnabled) {
+        val listenSettings = context.components.listenToPage.settings
+        if (!listenSettings.available) {
             return
         }
 
@@ -379,6 +363,7 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                     listenStore = context.components.listenToPage.store,
                     engineView = binding.engineView,
                     isAddressBarAtBottom = settings.toolbarPosition == ToolbarPosition.BOTTOM,
+                    isEnabled = listenSettings.enabled,
                     onListenClicked = {
                         context.components.core.store.state.selectedTab?.let { tab ->
                             context.components.listenToPage.store.dispatch(
@@ -414,8 +399,12 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                             ),
                     )
             },
-            navigateToIpProtection = {
-                IPProtectionBottomSheetFragment.showPrompt(fragment = this, surface = IPProtectionSurface.BROWSER)
+            navigateToIpProtection = { promptDetails ->
+                IPProtectionBottomSheetFragment.showPrompt(
+                    fragment = this,
+                    surface = IPProtectionSurface.BROWSER,
+                    promptDetails = promptDetails,
+                )
             },
         )
     }
@@ -549,7 +538,7 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                 requireContext(),
                 { true },
             )
-
+        val tabGroupCandidates = listOf(createOpenInNewTabInGroupCandidate(context))
         return if (requireComponents.settings.nativeShareSheetEnabled && isSystemShareSheetSupported) {
             NativeShareSheetContextMenuCandidate.defaultCandidates(
                 context = context,
@@ -568,14 +557,9 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                 },
                 snackBarParentView = view,
                 snackbarDelegate = ContextMenuSnackbarDelegate(),
-                downloadsLocation = {
-                    DownloadLocationManager(
-                            requireComponents.settings,
-                            requireContext().contentResolver,
-                        )
-                        .defaultLocation
-                },
+                downloadsLocation = ::defaultDownloadsLocation,
                 navigateToShareFragment = ::navigateToShareFragment,
+                additionalTabCandidates = tabGroupCandidates,
             )
         } else {
             ContextMenuCandidate.defaultCandidates(
@@ -584,13 +568,8 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                 contextMenuUseCases = context.components.useCases.contextMenuUseCases,
                 snackBarParentView = view,
                 snackbarDelegate = ContextMenuSnackbarDelegate(),
-                downloadsLocation = {
-                    DownloadLocationManager(
-                            requireComponents.settings,
-                            requireContext().contentResolver,
-                        )
-                        .defaultLocation
-                },
+                downloadsLocation = ::defaultDownloadsLocation,
+                additionalTabCandidates = tabGroupCandidates,
             )
         } +
             createOpenInExternalAppCandidate(
@@ -631,6 +610,20 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                 navOptions = NavOptions.Builder().setPopUpTo(popUpToId, false).build(),
             )
     }
+
+    private fun defaultDownloadsLocation() =
+        DownloadLocationManager(requireComponents.settings, requireContext().contentResolver).defaultLocation
+
+    private fun createOpenInNewTabInGroupCandidate(context: Context) =
+        TabGroupContextMenuCandidate.createOpenInNewTabInGroupCandidate(
+            resources = context.resources,
+            tabGroupsEnabled = context.components.settings.tabGroupsEnabled,
+            tabGroupsStripEnabled = context.components.settings.tabGroupsStripEnabled,
+            tabsUseCases = context.components.useCases.tabsUseCases,
+            tabDataCoordinator = context.components.tabDataCoordinator,
+            appStore = context.components.appStore,
+            scope = viewLifecycleOwner.lifecycleScope,
+        )
 
     private fun createOpenWithGoogleLensCandidate(context: Context) =
         ContextMenuCandidate(

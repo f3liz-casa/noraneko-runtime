@@ -12,8 +12,8 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/RandomNum.h"
 #include "mozilla/TimeStamp.h"
-#include "mozilla/dom/PMediaTransport.h"
 #include "mozilla/dom/RTCErrorBinding.h"
+#include "transport/MediaTransportTypes.h"
 #include "transport/runnable_utils.h"
 
 namespace mozilla {
@@ -36,19 +36,13 @@ uint16_t DataChannelConnectionDcSctp::GetStreamIdCeiling() const {
   return kDcSctpMaxStreams;
 }
 
-void DataChannelConnectionDcSctp::Destroy() {
-  MOZ_ASSERT(NS_IsMainThread());
+void DataChannelConnectionDcSctp::CloseAssociation() {
+  MOZ_ASSERT(mSTS->IsOnCurrentThread());
   DC_DEBUG(("%s: %p", __func__, this));
-  DataChannelConnection::Destroy();
-  mSTS->Dispatch(NS_NewRunnableFunction(
-      "DataChannelConnectionDcSctp::Destroy",
-      [this, self = RefPtr<DataChannelConnectionDcSctp>(this)]() {
-        if (mDcSctp) {
-          mDcSctp->Close();
-          // Do we do this now?
-          mDcSctp = nullptr;
-        }
-      }));
+  if (mDcSctp) {
+    mDcSctp->Close();
+    mDcSctp = nullptr;
+  }
 }
 
 bool DataChannelConnectionDcSctp::RaiseStreamLimitTo(uint16_t aNewLimit) {
@@ -320,9 +314,9 @@ void DataChannelConnectionDcSctp::OnAborted(ErrorKind aError,
   // "sctp-failure" RTCError on the data channels. dcSCTP exposes only its own
   // ErrorKind (not a numeric SCTP cause code), so sctpCauseCode is left unset.
   dom::RTCErrorParams params;
-  params.errorInit().mErrorDetail = dom::RTCErrorDetailType::Sctp_failure;
-  params.message() = nsCString(aMessage.data(), aMessage.length());
-  CloseAll_s(Some(std::move(params)));
+  params.errorInit.mErrorDetail = dom::RTCErrorDetailType::Sctp_failure;
+  params.message = nsCString(aMessage.data(), aMessage.length());
+  CloseChannels_s(Some(std::move(params)));
 }
 
 void DataChannelConnectionDcSctp::OnConnected() {
@@ -365,7 +359,7 @@ void DataChannelConnectionDcSctp::OnConnected() {
 void DataChannelConnectionDcSctp::OnClosed() {
   MOZ_ASSERT(mSTS->IsOnCurrentThread());
   DC_DEBUG(("%s: %p", __func__, this));
-  CloseAll_s();
+  CloseChannels_s();
 }
 
 void DataChannelConnectionDcSctp::OnConnectionRestarted() {

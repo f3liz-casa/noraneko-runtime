@@ -565,6 +565,10 @@ static bool IsCacheableGetPropSlot(NativeObject* obj, NativeObject* holder,
   return prop.isDataProperty();
 }
 
+static bool TooManyFormalsForJitCall(const JSFunction* fun) {
+  return fun->nargs() > JIT_ARGS_LENGTH_MAX;
+}
+
 static NativeGetPropKind IsCacheableGetPropCall(NativeObject* obj,
                                                 NativeObject* holder,
                                                 PropertyInfo prop,
@@ -592,6 +596,9 @@ static NativeGetPropKind IsCacheableGetPropCall(NativeObject* obj,
 
   // Scripted functions and natives with JIT entry can use the scripted path.
   if (getter.hasJitEntry()) {
+    if (TooManyFormalsForJitCall(&getter)) {
+      return NativeGetPropKind::None;
+    }
     return NativeGetPropKind::ScriptedGetter;
   }
 
@@ -788,28 +795,45 @@ static void GeneratePrototypeGuards(CacheIRWriter& writer, JSObject* obj,
   }
 }
 
-static void GeneratePrototypeHoleGuards(CacheIRWriter& writer,
+// Guard that the prototype chain of |obj| has no indexed properties. Prototypes
+// are shape guarded and, if |allowDenseElements| is false, guarded to have no
+// dense elements. If a prototype is covered by one of the no-indexed-properties
+// fuses, we guard on that fuse instead and stop.
+static void GuardProtoChainHasNoIndexedProps(JSContext* cx,
+                                             CacheIRWriter& writer,
+                                             NativeObject* obj,
+                                             ObjOperandId objId,
+                                             bool allowDenseElements) {
+  JSObject* pobj = obj->staticPrototype();
+  while (pobj) {
+    MOZ_ASSERT(pobj->is<NativeObject>());
+
+    auto fuseIndex = MaybeGetHasNoIndexedPropsFuseIndex(cx->global(), pobj);
+    if (fuseIndex.isSome() &&
+        cx->realm()->realmFuses.getFuseByIndex(*fuseIndex)->intact()) {
+      writer.guardFuse(*fuseIndex);
+      return;
+    }
+
+    ObjOperandId protoId = writer.loadProtoObject(pobj, objId);
+    writer.guardShape(protoId, pobj->shape());
+    if (!allowDenseElements) {
+      writer.guardNoDenseElements(protoId);
+    }
+
+    pobj = pobj->staticPrototype();
+  }
+}
+
+static void GeneratePrototypeHoleGuards(JSContext* cx, CacheIRWriter& writer,
                                         NativeObject* obj, ObjOperandId objId,
                                         bool alwaysGuardFirstProto) {
   if (alwaysGuardFirstProto) {
     GuardReceiverProto(writer, obj, objId);
   }
 
-  JSObject* pobj = obj->staticPrototype();
-  while (pobj) {
-    ObjOperandId protoId = writer.loadObject(pobj);
-
-    // Make sure the shape matches, to ensure the proto is unchanged and to
-    // avoid non-dense elements or anything else that is being checked by
-    // CanAttachDenseElementHole.
-    MOZ_ASSERT(pobj->is<NativeObject>());
-    writer.guardShape(protoId, pobj->shape());
-
-    // Also make sure there are no dense elements.
-    writer.guardNoDenseElements(protoId);
-
-    pobj = pobj->staticPrototype();
-  }
+  GuardProtoChainHasNoIndexedProps(cx, writer, obj, objId,
+                                   /* allowDenseElements = */ false);
 }
 
 // Similar to |TestMatchingReceiver|, but for the holder object (when it
@@ -1716,7 +1740,7 @@ AttachDecision GetPropIRGenerator::tryAttachScriptedProxy(
       return AttachDecision::NoAction;
     }
 
-    if (!trapFn->hasJitEntry()) {
+    if (!trapFn->hasJitEntry() || TooManyFormalsForJitCall(trapFn)) {
       return AttachDecision::NoAction;
     }
 
@@ -2280,7 +2304,7 @@ bool IRGenerator::canOptimizeConstantDataProperty(NativeObject* holder,
   // Warp supports nursery objects and strings. Strings are atomized below,
   // and if that were not the case, WarpOracle would handle it. Warp does not
   // support nursery BigInts, a very uncommon case, so we currently don't
-  // optimize such properties.
+  // optimize such properties (bug 2092482).
   Value result = holder->getSlot(prop.slot());
   if (result.isGCThing() && !result.toGCThing()->isTenured() &&
       !result.isObject() && !result.isString()) {
@@ -2797,18 +2821,30 @@ AttachDecision GetPropIRGenerator::tryAttachStringChar(ValOperandId valId,
     return AttachDecision::NoAction;
   }
 
-  // Can't attach for out-of-bounds access without guarding that indexed
-  // properties aren't present along the prototype chain of |String.prototype|.
-  if (attach == AttachStringChar::OutOfBounds) {
+  // We can optimize out-of-bounds reads if there are no indexed properties on
+  // String.prototype and idVal_ >= 0. Negative integers aren't array indices
+  // and aren't covered by StringProtoHasNoIndexedPropsFuse.
+  if (attach == AttachStringChar::OutOfBounds &&
+      (idVal_.toInt32() < 0 ||
+       !cx_->realm()->realmFuses.stringProtoHasNoIndexedPropsFuse.intact())) {
     return AttachDecision::NoAction;
   }
 
   StringOperandId strId = writer.guardToString(valId);
   Int32OperandId int32IndexId = EmitGuardToInt32Index(writer, idVal_, indexId);
-  if (attach == AttachStringChar::Linearize) {
+
+  if (attach == AttachStringChar::OutOfBounds) {
+    writer.guardInt32IsNonNegative(int32IndexId);
+    writer.guardFuse(RealmFuses::FuseIndex::StringProtoHasNoIndexedPropsFuse);
+    // LoadStringAtResult with |handleOOB| requires a linear string.
     strId = writer.linearizeForCharAccess(strId, int32IndexId);
+    writer.loadStringAtResult(strId, int32IndexId, /* handleOOB = */ true);
+  } else {
+    if (attach == AttachStringChar::Linearize) {
+      strId = writer.linearizeForCharAccess(strId, int32IndexId);
+    }
+    writer.loadStringCharResult(strId, int32IndexId, /* handleOOB = */ false);
   }
-  writer.loadStringCharResult(strId, int32IndexId, /* handleOOB = */ false);
 
   trackAttached("GetProp.StringChar");
   return AttachDecision::Attach;
@@ -2945,7 +2981,7 @@ AttachDecision GetPropIRGenerator::tryAttachArgumentsObjectArgHole(
     writer.guardClass(objId, GuardClassKind::UnmappedArguments);
   }
 
-  GeneratePrototypeHoleGuards(writer, args, objId,
+  GeneratePrototypeHoleGuards(cx_, writer, args, objId,
                               /* alwaysGuardFirstProto = */ true);
 
   writer.loadArgumentsObjectArgHoleResult(objId, indexId);
@@ -3027,7 +3063,7 @@ AttachDecision GetPropIRGenerator::tryAttachDenseElementHole(
 
   // Guard on the shape, to prevent non-dense elements from appearing.
   TestMatchingNativeReceiver(writer, nobj, objId);
-  GeneratePrototypeHoleGuards(writer, nobj, objId,
+  GeneratePrototypeHoleGuards(cx_, writer, nobj, objId,
                               /* alwaysGuardFirstProto = */ false);
   writer.loadDenseElementHoleResult(objId, indexId);
 
@@ -3099,7 +3135,7 @@ AttachDecision GetPropIRGenerator::tryAttachSparseElement(
   // Shape guard the prototype chain to avoid shadowing indexes from appearing.
   // The helper function also ensures that the index does not appear within the
   // dense element set of the prototypes.
-  GeneratePrototypeHoleGuards(writer, nobj, objId,
+  GeneratePrototypeHoleGuards(cx_, writer, nobj, objId,
                               /* alwaysGuardFirstProto = */ true);
 
   // At this point, we are guaranteed that the indexed property will not
@@ -3875,7 +3911,7 @@ AttachDecision HasPropIRGenerator::tryAttachDenseHole(HandleObject obj,
   // Generate prototype guards if needed. This includes monitoring that
   // properties were not added in the chain.
   if (!hasOwn) {
-    GeneratePrototypeHoleGuards(writer, nobj, objId,
+    GeneratePrototypeHoleGuards(cx_, writer, nobj, objId,
                                 /* alwaysGuardFirstProto = */ false);
   }
 
@@ -3909,7 +3945,7 @@ AttachDecision HasPropIRGenerator::tryAttachSparse(HandleObject obj,
   // Generate prototype guards if needed. This includes monitoring that
   // properties were not added in the chain.
   if (!hasOwn) {
-    GeneratePrototypeHoleGuards(writer, nobj, objId,
+    GeneratePrototypeHoleGuards(cx_, writer, nobj, objId,
                                 /* alwaysGuardFirstProto = */ true);
   }
 
@@ -3949,7 +3985,7 @@ AttachDecision HasPropIRGenerator::tryAttachArgumentsObjectArg(
   }
 
   if (!hasOwn) {
-    GeneratePrototypeHoleGuards(writer, args, objId,
+    GeneratePrototypeHoleGuards(cx_, writer, args, objId,
                                 /* alwaysGuardFirstProto = */ true);
   }
 
@@ -4688,7 +4724,7 @@ static bool IsCacheableSetPropCallScripted(NativeObject* obj,
   }
 
   // Scripted functions and natives with JIT entry can use the scripted path.
-  return setter.hasJitEntry();
+  return setter.hasJitEntry() && !TooManyFormalsForJitCall(&setter);
 }
 
 static bool CanAttachSetter(JSContext* cx, jsbytecode* pc, JSObject* obj,
@@ -4847,6 +4883,24 @@ AttachDecision SetPropIRGenerator::tryAttachSetDenseElement(
   return AttachDecision::Attach;
 }
 
+// Guard that the prototype chain of |obj| doesn't have indexed properties that
+// would affect adding an element to |obj|.
+static void GuardProtoChainForAddElement(JSContext* cx, CacheIRWriter& writer,
+                                         NativeObject* obj,
+                                         ObjOperandId objId) {
+  // Note: unlike GeneratePrototypeHoleGuards, we don't need to guard that the
+  // prototype chain has no dense elements. Only two kinds of properties on a
+  // prototype object can prevent adding an element:
+  //
+  // - Accessor properties: never stored in dense elements.
+  // - Non-writable properties (can't be shadowed through SetElem): only stored
+  //   in dense elements when ObjectFlag::FrozenElements is set.
+  //
+  // See also CanAttachAddElement.
+  GuardProtoChainHasNoIndexedProps(cx, writer, obj, objId,
+                                   /* allowDenseElements = */ true);
+}
+
 static bool CanAttachAddElement(NativeObject* obj, bool isInit,
                                 AllowIndexedReceiver allowIndexedReceiver) {
   MOZ_ASSERT(!obj->is<TypedArrayObject>());
@@ -4970,9 +5024,9 @@ AttachDecision SetPropIRGenerator::tryAttachSetDenseElementHole(
 
   TestMatchingNativeReceiver(writer, nobj, objId);
 
-  // Also shape guard the proto chain, unless this is an InitElem.
+  // Also guard the proto chain, unless this is an InitElem.
   if (IsPropertySetOp(op)) {
-    ShapeGuardProtoChain(writer, nobj, objId);
+    GuardProtoChainForAddElement(cx_, writer, nobj, objId);
   }
 
   writer.storeDenseElementHole(objId, indexId, rhsId, isAdd);
@@ -5061,7 +5115,7 @@ AttachDecision SetPropIRGenerator::tryAttachAddOrUpdateSparseElement(
   // only be data properties, so our specialized Set handler is ok to bind
   // to them.
   if (IsPropertySetOp(op)) {
-    ShapeGuardProtoChain(writer, nobj, objId);
+    GuardProtoChainForAddElement(cx_, writer, nobj, objId);
   }
 
   // Ensure that if we're adding an element to the object, the object's
@@ -6697,8 +6751,8 @@ AttachDecision InlinableNativeIRGenerator::tryAttachArrayPush() {
   // Guard that the shape matches.
   TestMatchingNativeReceiver(writer, thisarray, thisObjId);
 
-  // Guard proto chain shapes.
-  ShapeGuardProtoChain(writer, thisarray, thisObjId);
+  // Guard the proto chain.
+  GuardProtoChainForAddElement(cx_, writer, thisarray, thisObjId);
 
   // arr.push(x) is equivalent to arr[arr.length] = x for regular arrays.
   ValOperandId argId = loadArgument(calleeId, ArgumentKind::Arg0);
@@ -7264,16 +7318,16 @@ AttachDecision InlinableNativeIRGenerator::tryAttachUnsafeGetReservedSlot(
 
   switch (native) {
     case InlinableNative::IntrinsicUnsafeGetReservedSlot:
-      writer.loadFixedSlotResult(objId, offset);
+      writer.loadReservedFixedSlotResult(objId, offset);
       break;
     case InlinableNative::IntrinsicUnsafeGetObjectFromReservedSlot:
-      writer.loadFixedSlotTypedResult(objId, offset, ValueType::Object);
+      writer.loadReservedFixedSlotTypedResult(objId, offset, ValueType::Object);
       break;
     case InlinableNative::IntrinsicUnsafeGetInt32FromReservedSlot:
-      writer.loadFixedSlotTypedResult(objId, offset, ValueType::Int32);
+      writer.loadReservedFixedSlotTypedResult(objId, offset, ValueType::Int32);
       break;
     case InlinableNative::IntrinsicUnsafeGetStringFromReservedSlot:
-      writer.loadFixedSlotTypedResult(objId, offset, ValueType::String);
+      writer.loadReservedFixedSlotTypedResult(objId, offset, ValueType::String);
       break;
     default:
       MOZ_CRASH("unexpected native");
@@ -11031,8 +11085,8 @@ AttachDecision InlinableNativeIRGenerator::tryAttachDateGetTime() {
   ObjOperandId objId = writer.guardToObject(thisValId);
   emitOptimisticClassGuard(objId, &thisval_.toObject(), GuardClassKind::Date);
 
-  writer.loadFixedSlotTypedResult(objId, DateObject::offsetOfUTCTimeSlot(),
-                                  ValueType::Double);
+  writer.loadReservedFixedSlotTypedResult(
+      objId, DateObject::offsetOfUTCTimeSlot(), ValueType::Double);
 
   trackAttached("DateGetTime");
   return AttachDecision::Attach;
@@ -11481,6 +11535,9 @@ AttachDecision CallIRGenerator::tryAttachFunCall(HandleFunction callee) {
   if (target->isClassConstructor()) {
     return AttachDecision::NoAction;
   }
+  if (isScripted && TooManyFormalsForJitCall(target)) {
+    return AttachDecision::NoAction;
+  }
 
   CallFlags targetFlags(CallFlags::FunCall);
   if (mode_ == ICState::Mode::Specialized) {
@@ -11525,7 +11582,7 @@ AttachDecision CallIRGenerator::tryAttachFunCall(HandleFunction callee) {
     writer.guardNotClassConstructor(thisObjId);
 
     if (isScripted) {
-      writer.guardFunctionHasJitEntry(thisObjId);
+      writer.guardFunctionHasValidJitEntry(thisObjId);
       writer.callScriptedFunction(thisObjId, argcId, targetFlags,
                                   ClampFixedArgc(argc_));
     } else {
@@ -12413,7 +12470,7 @@ AttachDecision InlinableNativeIRGenerator::tryAttachObjectConstructor() {
 
 #ifdef DEBUG
     writer.assertNoAllocationMetadataBuilder(
-        cx_->realm()->addressOfMetadataBuilder());
+        cx_->realm()->addressOfHasAllocationMetadataBuilder());
 #endif
     writer.newPlainObjectResult(numFixedSlots, numDynamicSlots, allocKind,
                                 shape, site);
@@ -12948,6 +13005,9 @@ AttachDecision CallIRGenerator::tryAttachFunApply(HandleFunction calleeFunc) {
   if (target->isClassConstructor()) {
     return AttachDecision::NoAction;
   }
+  if (isScripted && TooManyFormalsForJitCall(target)) {
+    return AttachDecision::NoAction;
+  }
 
   CallFlags::ArgFormat format = CallFlags::Standard;
   if (argc_ < 2) {
@@ -13048,8 +13108,8 @@ AttachDecision CallIRGenerator::tryAttachFunApply(HandleFunction calleeFunc) {
     writer.guardNotClassConstructor(thisObjId);
 
     if (isScripted) {
-      // Guard that function is scripted.
-      writer.guardFunctionHasJitEntry(thisObjId);
+      // Guard that function is scripted and doesn't have too many formals.
+      writer.guardFunctionHasValidJitEntry(thisObjId);
       writer.callScriptedFunction(thisObjId, argcId, targetFlags, fixedArgc);
     } else {
       // Guard that function is native.
@@ -13906,7 +13966,7 @@ ScriptedThisResult CallIRGenerator::getThisShapeForScripted(
 }
 
 static bool CanOptimizeScriptedCall(JSFunction* callee, bool isConstructing) {
-  if (!callee->hasJitEntry()) {
+  if (!callee->hasJitEntry() || TooManyFormalsForJitCall(callee)) {
     return false;
   }
 
@@ -14010,9 +14070,9 @@ void CallIRGenerator::emitCallScriptedGuards(
                             thisShape, maybeAllocSite);
     }
   } else {
-    // Guard that object is a scripted function
+    // Guard that object is a scripted function without too many formals
     writer.guardClass(calleeObjId, GuardClassKind::JSFunction);
-    writer.guardFunctionHasJitEntry(calleeObjId);
+    writer.guardFunctionHasValidJitEntry(calleeObjId);
 
     if (isConstructing) {
       // If callee is not a constructor, we have to throw.
@@ -14109,10 +14169,10 @@ AttachDecision CallIRGenerator::tryAttachCallNative(HandleFunction calleeFunc) {
     TRY_ATTACH(tryAttachInlinableNative(calleeFunc, flags));
   }
 
-  // Verify that spread calls have a reasonable number of arguments.
+  // Verify that calls have a reasonable number of arguments.
   // We check this after trying to attach inlinable natives, because some
-  // inlinable natives can safely ignore the limit.
-  if (isSpread && argsLength() > JIT_ARGS_LENGTH_MAX) {
+  // inlinable natives can safely ignore the limit for spread calls.
+  if (argsLength() > JIT_ARGS_LENGTH_MAX) {
     return AttachDecision::NoAction;
   }
 
@@ -14391,8 +14451,8 @@ AttachDecision CallIRGenerator::tryAttachBoundNative(
     return AttachDecision::NoAction;
   }
 
-  // Verify that spread calls have a reasonable number of arguments.
-  if (isSpread && argsLength() > JIT_ARGS_LENGTH_MAX) {
+  // Verify that calls have a reasonable number of arguments.
+  if (argsLength() > JIT_ARGS_LENGTH_MAX) {
     return AttachDecision::NoAction;
   }
 
@@ -16944,7 +17004,7 @@ AttachDecision NewArrayIRGenerator::tryAttachArrayObject() {
 
 #ifdef DEBUG
   writer.assertNoAllocationMetadataBuilder(
-      cx_->realm()->addressOfMetadataBuilder());
+      cx_->realm()->addressOfHasAllocationMetadataBuilder());
 #endif
 
   gc::AllocSite* site = maybeCreateAllocSite();
@@ -17023,7 +17083,7 @@ AttachDecision NewObjectIRGenerator::tryAttachPlainObject() {
 
 #ifdef DEBUG
   writer.assertNoAllocationMetadataBuilder(
-      cx_->realm()->addressOfMetadataBuilder());
+      cx_->realm()->addressOfHasAllocationMetadataBuilder());
 #endif
   writer.newPlainObjectResult(numFixedSlots, numDynamicSlots, allocKind, shape,
                               site);
@@ -17075,7 +17135,7 @@ AttachDecision LambdaIRGenerator::tryAttachFunctionClone() {
 
 #ifdef DEBUG
   writer.assertNoAllocationMetadataBuilder(
-      cx_->realm()->addressOfMetadataBuilder());
+      cx_->realm()->addressOfHasAllocationMetadataBuilder());
 #endif
 
   gc::AllocKind allocKind = canonicalFunction_->getAllocKind();
@@ -17158,7 +17218,7 @@ AttachDecision CloseIterIRGenerator::tryAttachScriptedReturn() {
   }
 
   JSFunction* callee = &calleeVal.toObject().as<JSFunction>();
-  if (!callee->hasJitEntry()) {
+  if (!callee->hasJitEntry() || TooManyFormalsForJitCall(callee)) {
     return AttachDecision::NoAction;
   }
   if (callee->isClassConstructor()) {

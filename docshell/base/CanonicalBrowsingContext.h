@@ -175,14 +175,12 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   // Calls the session history listeners' OnHistoryReload, storing the result in
   // aCanReload. If aCanReload is set to true and we have an active or a loading
-  // entry then aLoadState will be initialized from that entry, and
-  // aReloadActiveEntry will be true if we have an active entry. If aCanReload
-  // is true and aLoadState and aReloadActiveEntry are not set then we should
-  // attempt to reload based on the current document in the docshell.
+  // entry then aLoadState will be initialized from that entry. If aCanReload
+  // is true and aLoadState is not set then we should attempt to reload based
+  // on the current document in the docshell.
   void NotifyOnHistoryReload(
       uint32_t aReloadFlags, bool& aCanReload,
-      Maybe<NotNull<RefPtr<nsDocShellLoadState>>>& aLoadState,
-      Maybe<bool>& aReloadActiveEntry);
+      Maybe<NotNull<RefPtr<nsDocShellLoadState>>>& aLoadState);
 
   // See BrowsingContext::SetActiveSessionHistoryEntry. If
   // aKeepSharedState is true, aInfo's shared state is used even if the
@@ -208,7 +206,7 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   // Validates `aInfo` that has been sent over IPC: its shared state must be
   // bound to the current document, and its URI one the current document's
   // process could itself have loaded.
-  bool ValidateSessionHistoryInfo(SessionHistoryInfo* aInfo) const;
+  bool ValidateSessionHistoryInfo(SessionHistoryInfo* aInfo);
 
   // The active entry's shared state keeps the principals of the load that
   // created it, e.g. a system triggering principal for a URL typed into the URL
@@ -377,7 +375,8 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   MOZ_CAN_RUN_SCRIPT
   void ReactivateDocuments(SessionHistoryEntry* aEntry,
-                           SessionHistoryEntry* aPreviousEntryForActivation);
+                           SessionHistoryEntry* aPreviousEntryForActivation,
+                           nsIPrincipal* aPreviousDocumentPrincipal);
 
   void SynchronizeLayoutHistoryState();
 

@@ -1,5 +1,5 @@
 const { A2UI } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/A2UI.mjs"
+  "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs"
 );
 
 describe("A2UI", () => {
@@ -339,6 +339,302 @@ describe("A2UI", () => {
           a2uiData.dataModel.sources
         );
       });
+
+      it("keeps bound Highlights images when every statement has an image", () => {
+        const image = {
+          src: "https://example.com/highlight.png",
+          alt_text: "Highlight image",
+        };
+        a2uiData.components[2].items[0].image = image;
+        a2uiData.components[2].items[1].image = image;
+        a2uiData.dataModel.highlightItems = a2uiData.components[2].items;
+        a2uiData.components[2].items = { path: "/highlightItems" };
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(
+          a2ui.toUI().children[1].items.map(item => item.image),
+          [image, image],
+          "every bound Highlights image is preserved"
+        );
+      });
+
+      it("drops a highlights block with no statements", () => {
+        a2uiData.dataModel.highlightItems = [null];
+        a2uiData.components[2].items = { path: "/highlightItems" };
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(
+          a2ui.toUI().children.map(child => child.id),
+          ["hdr"]
+        );
+      });
+
+      it("turns a single statement into a text block", () => {
+        const image = {
+          src: "https://example.com/highlight.png",
+          alt_text: "Highlight image",
+        };
+        a2uiData.dataModel.sources.push({ title: "route", href: "route-id" });
+        a2uiData.components[2].items = [
+          null,
+          {
+            eyebrow: "Verdict",
+            title: "Dual-fuel is the safe pick.",
+            body: "Eight of nine sources back dual-fuel.",
+            image,
+            sources: { items: { path: "/sources" } },
+          },
+        ];
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1], {
+          id: "ans",
+          component: "TextBlock",
+          lead: "Dual-fuel is the safe pick.",
+          image,
+          paragraphs: ["Eight of nine sources back dual-fuel."],
+          references: [
+            { title: "site1 name", href: "https://www.site1.com" },
+            { title: "site2 name", href: "https://www.site2.com" },
+            { title: "site3 name", href: "https://www.site3.com" },
+          ],
+        });
+      });
+
+      it("turns untitled statements into one text block", () => {
+        delete a2uiData.components[2].title;
+        a2uiData.components[2].items[1].sources = {
+          items: [
+            { title: "site1 again", href: "https://www.site1.com" },
+            { title: "site4 name", href: "https://www.site4.com" },
+          ],
+        };
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1], {
+          id: "ans",
+          component: "TextBlock",
+          lead: "",
+          paragraphs: [
+            "A cold-climate heat pump works here — paired with the furnace for the coldest nights.",
+            "Eight of nine sources back dual-fuel for 1940s retrofits.",
+            "Air sealing matters more than which model you pick.",
+            "Envelope work moves the payback further than the equipment on the invoice.",
+          ],
+          references: [
+            ...a2uiData.dataModel.sources,
+            { title: "site4 name", href: "https://www.site4.com" },
+          ],
+        });
+      });
+
+      it("turns statements without bodies into a list", () => {
+        for (const item of a2uiData.components[2].items) {
+          delete item.body;
+        }
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1], {
+          id: "ans",
+          component: "List",
+          title: "Highlights Title",
+          groups: [
+            {
+              items: [
+                {
+                  text: "A cold-climate heat pump works here — paired with the furnace for the coldest nights.",
+                },
+                { text: "Air sealing matters more than which model you pick." },
+              ],
+            },
+          ],
+          layout: "row",
+        });
+      });
+
+      it("turns untitled statements without bodies into one text block", () => {
+        delete a2uiData.components[2].title;
+        for (const item of a2uiData.components[2].items) {
+          delete item.body;
+        }
+        a2ui = new A2UI(a2uiData);
+
+        const block = a2ui.toUI().children[1];
+        Assert.equal(block.component, "TextBlock");
+        Assert.deepEqual(block.paragraphs, [
+          "A cold-climate heat pump works here — paired with the furnace for the coldest nights.",
+          "Air sealing matters more than which model you pick.",
+        ]);
+      });
+
+      it("turns statements without titles into a list", () => {
+        for (const item of a2uiData.components[2].items) {
+          delete item.title;
+        }
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1], {
+          id: "ans",
+          component: "List",
+          title: "Highlights Title",
+          groups: [
+            {
+              items: a2uiData.components[2].items.map(item => ({
+                text: item.body,
+              })),
+            },
+          ],
+          layout: "row",
+        });
+      });
+
+      it("lists statements missing a title or a body after the others", () => {
+        const { items } = a2uiData.components[2];
+        delete items[0].body;
+        items.push(
+          { eyebrow: "Rebates", body: "Federal and utility rebates stack." },
+          { eyebrow: "Sources only" }
+        );
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1], {
+          id: "ans",
+          component: "List",
+          title: "Highlights Title",
+          groups: [
+            {
+              heading: "Air sealing matters more than which model you pick.",
+              items: [
+                {
+                  text: "Envelope work moves the payback further than the equipment on the invoice.",
+                },
+              ],
+            },
+            {
+              items: [
+                {
+                  text: "A cold-climate heat pump works here — paired with the furnace for the coldest nights.",
+                },
+                { text: "Federal and utility rebates stack." },
+              ],
+            },
+          ],
+          layout: "row",
+        });
+      });
+
+      it("turns a single statement without a title into a list", () => {
+        a2uiData.components[2].items = [
+          {
+            eyebrow: "Verdict",
+            body: "Eight of nine sources back dual-fuel.",
+            sources: { items: { path: "/sources" } },
+          },
+        ];
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1], {
+          id: "ans",
+          component: "List",
+          title: "Highlights Title",
+          groups: [
+            { items: [{ text: "Eight of nine sources back dual-fuel." }] },
+          ],
+          layout: "row",
+        });
+      });
+
+      it("drops a highlights block whose statements have no text", () => {
+        a2uiData.components[2].items = [
+          { eyebrow: "Verdict" },
+          { sources: { items: { path: "/sources" } } },
+        ];
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(
+          a2ui.toUI().children.map(child => child.id),
+          ["hdr"]
+        );
+      });
+
+      it("takes the text block lead from the first title it finds", () => {
+        const leadOf = (highlights, item) => {
+          a2uiData.components[2] = {
+            id: "ans",
+            component: "Highlights",
+            ...highlights,
+            items: [item],
+          };
+          return new A2UI(a2uiData).toUI().children[1].lead;
+        };
+
+        Assert.equal(
+          leadOf(
+            { title: "Group" },
+            { eyebrow: "Monday", title: "Showers", body: "Rain." }
+          ),
+          "Showers",
+          "The statement title comes first"
+        );
+        Assert.equal(
+          leadOf({}, { eyebrow: "Monday", body: "Rain." }),
+          "Monday",
+          "Then the eyebrow"
+        );
+        Assert.equal(leadOf({}, { body: "Rain." }), "", "Else no lead");
+      });
+    });
+
+    describe("when there is a text block with an image", () => {
+      let image;
+
+      beforeEach(() => {
+        image = {
+          src: "https://example.com/image.png",
+          alt_text: "Example image",
+        };
+        a2uiData.components[0].children.push("note");
+        a2uiData.components.push({
+          id: "note",
+          component: "TextBlock",
+          lead: "The lead sentence",
+          image,
+        });
+        a2uiData.dataModel = { image };
+      });
+
+      it("preserves an inline image", () => {
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1].image, image);
+      });
+
+      it("resolves an absolute image binding", () => {
+        a2uiData.components[2].image = { path: "/image" };
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(a2ui.toUI().children[1].image, image);
+      });
+
+      it("resolves a relative image binding in a repeated component", () => {
+        const secondImage = {
+          src: "https://example.com/second.png",
+          alt_text: "Second image",
+        };
+        a2uiData.components[0].children = {
+          componentId: "note",
+          path: "/entries",
+        };
+        a2uiData.components[2].image = { path: "image" };
+        a2uiData.dataModel = {
+          entries: [{ image }, { image: secondImage }],
+        };
+        a2ui = new A2UI(a2uiData);
+
+        const children = a2ui.toUI().children;
+        Assert.deepEqual(children[1].image, image);
+        Assert.deepEqual(children[2].image, secondImage);
+      });
     });
 
     describe("when there is a text block with a string lead", () => {
@@ -599,6 +895,23 @@ describe("A2UI", () => {
         });
       });
 
+      it("keeps bound RankedTable images when every row has an image", () => {
+        const image = {
+          src: "https://example.com/installer.png",
+          alt_text: "Installer image",
+        };
+        a2uiData.dataModel.quotes[0].image = image;
+        a2uiData.dataModel.quotes[1].image = image;
+        a2uiData.dataModel.quotes[2].image = image;
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(
+          a2ui.toUI().children[1].rows.map(row => row.image),
+          [image, image, image],
+          "every bound RankedTable image is preserved"
+        );
+      });
+
       it("keeps literal rows as is", () => {
         const rows = a2uiData.dataModel.quotes;
         a2uiData.components[2].rows = rows;
@@ -769,6 +1082,22 @@ describe("A2UI", () => {
         };
 
         a2ui = new A2UI(a2uiData);
+      });
+
+      it("keeps bound Timeline images when every entry has an image", () => {
+        const images = [1, 2, 3].map(day => ({
+          src: `https://example.com/event-${day}.png`,
+          alt_text: "Event image",
+        }));
+        images.forEach((image, index) => {
+          a2uiData.dataModel.timelineitems[index].image = image;
+        });
+        a2ui = new A2UI(a2uiData);
+
+        Assert.deepEqual(
+          a2ui.toUI().children[1].items.map(item => item.image),
+          images
+        );
       });
 
       it("resolves timeline blocks with items array, and title and descriptions", () => {
@@ -990,6 +1319,47 @@ describe("A2UI", () => {
         a2ui = new A2UI(a2uiData);
       });
 
+      it("lays out a single group without a description as a row", () => {
+        const layoutOf = list => {
+          a2uiData.components[2] = {
+            ...a2uiData.components[2],
+            ...list,
+          };
+          return new A2UI(a2uiData).toUI().children[1].layout;
+        };
+        const { groups } = a2uiData.components[2];
+        const [group] = groups;
+
+        Assert.equal(
+          layoutOf({ description: undefined, groups: [group] }),
+          "row",
+          "A single group without a description is laid out as a row"
+        );
+        Assert.equal(
+          layoutOf({
+            description: undefined,
+            groups: [group, { heading: "Empty", items: [] }],
+            layout: "column",
+          }),
+          "row",
+          "Empty groups are not counted"
+        );
+        Assert.equal(
+          layoutOf({ description: "A description", layout: "column" }),
+          "column",
+          "A description keeps the model's layout"
+        );
+        Assert.equal(
+          layoutOf({
+            description: undefined,
+            groups,
+            layout: "column",
+          }),
+          "column",
+          "Several groups keep the model's layout"
+        );
+      });
+
       it("resolves the List title, description and groups as is", () => {
         Assert.deepEqual(a2ui.toUI(), {
           component: "RootComponent",
@@ -1123,5 +1493,207 @@ describe("A2UI", () => {
         });
       });
     });
+  });
+});
+
+describe("A2UI image policies", () => {
+  const image = { src: "https://example.com/image.png" };
+
+  function renderComponents(components, dataModel = {}) {
+    return new A2UI({
+      components: [
+        {
+          id: "root",
+          component: "Page",
+          children: components.map(component => component.id),
+        },
+        ...components,
+      ],
+      dataModel,
+    }).toUI().children;
+  }
+
+  it("applies independent and all-or-none image policies across component types", () => {
+    const rendered = renderComponents([
+      {
+        id: "illustrated",
+        component: "TextBlock",
+        lead: "Paris",
+        image,
+      },
+      {
+        id: "plain",
+        component: "TextBlock",
+        lead: "Rome",
+      },
+      {
+        id: "table",
+        component: "RankedTable",
+        rows: [{ name: "Paris", image }, { name: "Rome" }],
+      },
+      {
+        id: "timeline",
+        component: "Timeline",
+        items: [
+          { date_label: "Monday", title: "Paris", image },
+          { date_label: "Tuesday", title: "Rome" },
+        ],
+      },
+      {
+        id: "highlights",
+        component: "Highlights",
+        title: "City highlights",
+        items: [
+          { title: "Paris", body: "See the Louvre.", image },
+          { title: "Rome", body: "See the Colosseum." },
+        ],
+      },
+    ]);
+    const [illustrated, plain, table, timeline, highlights] = rendered;
+
+    Assert.deepEqual(illustrated.image, image);
+    Assert.ok(!Object.hasOwn(plain, "image"));
+    Assert.ok(table.rows.every(row => !Object.hasOwn(row, "image")));
+    Assert.ok(timeline.items.every(item => !Object.hasOwn(item, "image")));
+    Assert.ok(highlights.items.every(item => !Object.hasOwn(item, "image")));
+  });
+
+  it("hides every RankedTable row image when one row has no image", () => {
+    const [table] = renderComponents([
+      {
+        id: "table",
+        component: "RankedTable",
+        rows: [{ name: "Paris", image }, { name: "Rome" }],
+      },
+    ]);
+
+    Assert.ok(table.rows.every(row => !Object.hasOwn(row, "image")));
+  });
+
+  it("keeps another table and TextBlock images when a table shares their image data", () => {
+    const sharedRow = { name: "Paris", image };
+    const dataModel = {
+      mixedRows: [sharedRow, { name: "Rome" }],
+      completeRows: [sharedRow],
+      hero: image,
+    };
+    const original = structuredClone(dataModel);
+    const [mixed, complete, text] = renderComponents(
+      [
+        { id: "mixed", component: "RankedTable", rows: { path: "/mixedRows" } },
+        {
+          id: "complete",
+          component: "RankedTable",
+          rows: { path: "/completeRows" },
+        },
+        {
+          id: "text",
+          component: "TextBlock",
+          lead: "Paris",
+          image: { path: "/hero" },
+        },
+      ],
+      dataModel
+    );
+
+    Assert.ok(mixed.rows.every(row => !Object.hasOwn(row, "image")));
+    Assert.deepEqual(complete.rows[0].image, image);
+    Assert.deepEqual(text.image, image);
+    Assert.deepEqual(dataModel, original, "the source data is unchanged");
+  });
+
+  it("applies RankedTable image consistency separately to each repeater instance", () => {
+    const children = new A2UI({
+      components: [
+        {
+          id: "root",
+          component: "Page",
+          children: { componentId: "table", path: "/tables" },
+        },
+        { id: "table", component: "RankedTable", rows: { path: "rows" } },
+      ],
+      dataModel: {
+        tables: [
+          { rows: [{ name: "Paris", image }, { name: "Rome" }] },
+          {
+            rows: [
+              { name: "London", image },
+              { name: "York", image },
+            ],
+          },
+        ],
+      },
+    }).toUI().children;
+
+    Assert.ok(children[0].rows.every(row => !Object.hasOwn(row, "image")));
+    Assert.deepEqual(children[1].rows[0].image, image);
+    Assert.deepEqual(children[1].rows[1].image, image);
+  });
+
+  it("hides every Timeline image when one entry has no image", () => {
+    const [timeline] = renderComponents([
+      {
+        id: "timeline",
+        component: "Timeline",
+        items: [
+          { date_label: "Monday", title: "Paris", image },
+          { date_label: "Tuesday", title: "Rome" },
+        ],
+      },
+    ]);
+
+    Assert.ok(timeline.items.every(item => !Object.hasOwn(item, "image")));
+  });
+
+  it("keeps every Timeline image when all entries have images", () => {
+    const items = [
+      { date_label: "Monday", title: "Paris", image },
+      {
+        date_label: "Tuesday",
+        title: "Rome",
+        image: { src: "https://example.com/rome.png" },
+      },
+    ];
+    const [timeline] = renderComponents([
+      { id: "timeline", component: "Timeline", items },
+    ]);
+
+    Assert.deepEqual(timeline.items, items);
+  });
+
+  it("hides every Timeline image when two entries share an image", () => {
+    const [timeline] = renderComponents([
+      {
+        id: "timeline",
+        component: "Timeline",
+        items: [
+          { date_label: "Monday", title: "Paris", image },
+          {
+            date_label: "Tuesday",
+            title: "Rome",
+            image: { src: "https://example.com/rome.png" },
+          },
+          { date_label: "Wednesday", title: "Paris again", image },
+        ],
+      },
+    ]);
+
+    Assert.ok(timeline.items.every(item => !Object.hasOwn(item, "image")));
+  });
+
+  it("hides every Highlights image when one statement has no image", () => {
+    const [highlights] = renderComponents([
+      {
+        id: "highlights",
+        component: "Highlights",
+        title: "City highlights",
+        items: [
+          { title: "Paris", body: "See the Louvre.", image },
+          { title: "Rome", body: "See the Colosseum." },
+        ],
+      },
+    ]);
+
+    Assert.ok(highlights.items.every(item => !Object.hasOwn(item, "image")));
   });
 });

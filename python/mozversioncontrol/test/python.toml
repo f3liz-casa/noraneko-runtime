@@ -11,6 +11,8 @@ subsuite = "mozversioncontrol"
 
 ["test_diff_stream.py"]
 
+["test_get_ancestors.py"]
+
 ["test_get_commits.py"]
 
 ["test_get_commit_patches.py"]
@@ -18,6 +20,8 @@ subsuite = "mozversioncontrol"
 ["test_get_mozilla_remote_args.py"]
 
 ["test_get_remote_url.py"]
+
+["test_get_tracked_files.py"]
 
 ["test_get_upstream_remotes.py"]
 

@@ -68,15 +68,20 @@ struct BreakpadProcessId {
   task_t task;
 #elif defined(XP_WIN)
   HANDLE handle;
+#elif defined(XP_LINUX)
+  int remote_executor_fd;
 #endif
 };
 
-using RustDumpCallback = void (*)(const void*, BreakpadProcessId,
-                                  const ExtraCrashData*, const breakpad_char*);
+struct OpaqueCrashGenerator;
+
+using RustDumpCallback = void (*)(const OpaqueCrashGenerator*,
+                                  BreakpadProcessId, const ExtraCrashData*,
+                                  const breakpad_char*);
 
 struct BreakpadContext {
   RustDumpCallback callback;
-  const void* generator;
+  const OpaqueCrashGenerator* generator;
 };
 
 #if defined(XP_LINUX)
@@ -93,6 +98,8 @@ void onClientDumpRequestCallback(void* context, const ClientInfo& client_info,
       .task = client_info.task(),
 #elif defined(XP_WIN)
       .handle = client_info.process_handle(),
+#elif defined(XP_LINUX)
+      .remote_executor_fd = client_info.remote_executor_fd(),
 #endif
   };
 #if defined(XP_LINUX)
@@ -178,7 +185,8 @@ extern "C" void* CrashGenerationServer_init(breakpad_init_type aBreakpadData,
       [aAuxvCallback](GeckoChildID aId, DirectAuxvDumpInfo* aAuxvInfo) {
         return getAuxvDumpInfo(aAuxvCallback, aId, aAuxvInfo);
       },
-      [aContext](void* dump_context, const ClientInfo& aClientInfo,
+      [aContext]([[maybe_unused]] void* dump_context,
+                 const ClientInfo& aClientInfo,
                  const breakpad_string& aFilePath) {
         onClientDumpRequestCallback(aContext, aClientInfo, aFilePath);
       },
@@ -280,7 +288,7 @@ using google_breakpad::MinidumpDescriptor;
 
 bool WriteMinidumpCallback(const MinidumpDescriptor& aDescriptor,
                            void* aContext,
-                           const mozilla::phc::AddrInfo* aAddrInfo,
+                           const mozilla::phc::AddrInfo* /*aAddrInfo*/,
                            bool aSucceeded) {
   if (aSucceeded) {
     MinidumpCallbackResult* result =

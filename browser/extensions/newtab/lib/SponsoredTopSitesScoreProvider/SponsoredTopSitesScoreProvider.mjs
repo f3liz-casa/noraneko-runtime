@@ -20,6 +20,10 @@ const PREF_LOG =
 
 ChromeUtils.defineLazyGetter(lazy, "logConsole", function () {
   return console.createInstance({
+    logModule: "SponsoredTopSitesScoreProvider",
+    // @backward-compat { version 162 }
+    // Older versions ignore logModule and name the module after the prefix.
+    // Remove prefix: once 162 reaches Release.
     prefix: "SponsoredTopSitesScoreProvider",
     maxLogLevel: Services.prefs.getBoolPref(PREF_LOG, false) ? "Debug" : "Warn",
   });
@@ -265,7 +269,6 @@ export class _SponsoredTopSitesScoreProvider {
   async getScores() {
     const scores = (await this._cache?.get(SCORES_CACHE_KEY)) ?? {};
     if (this._rs && !this._refreshPromise) {
-      // @ts-expect-error The locks global is not declared in tools/@types yet.
       this._refreshPromise = locks
         .request(SCORES_LOCK, () => this._refreshScores())
         .catch(e => lazy.logConsole.debug("Refresh failed", e))
@@ -287,7 +290,6 @@ export class _SponsoredTopSitesScoreProvider {
     if (!this._cache) {
       return;
     }
-    // @ts-expect-error The locks global is not declared in tools/@types yet.
     await locks.request(SCORES_LOCK, async () => {
       const data = await this._cache.get();
       const hasData =

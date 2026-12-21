@@ -7,9 +7,6 @@ const { GenAI } = ChromeUtils.importESModule(
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
 );
-const { AIWindowUI } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs"
-);
 const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
@@ -34,45 +31,9 @@ add_task(async function test_no_shortcuts() {
       "No shortcuts found"
     );
   });
+
+  await SpecialPowers.popPrefEnv();
 });
-
-async function selectAllAndMouseUp(
-  browser,
-  { win = window, releaseX = 60, releaseY = 10 } = {}
-) {
-  await SimpleTest.promiseFocus(browser);
-  await BrowserTestUtils.synthesizeMouse(
-    browser,
-    10,
-    10,
-    { type: "mousedown" },
-    browser
-  );
-  const selectPromise = SpecialPowers.spawn(browser, [], () =>
-    ContentTaskUtils.waitForCondition(() => content.getSelection().toString())
-  );
-  win.goDoCommand("cmd_selectAll");
-  await selectPromise;
-  await BrowserTestUtils.synthesizeMouse(
-    browser,
-    releaseX,
-    releaseY,
-    { type: "mouseup" },
-    browser
-  );
-}
-
-async function showSelectionMenu(browser) {
-  const panel = document.getElementById("selection-shortcut-action-panel");
-  Assert.ok(!panel.hasAttribute("panelopen"), "Menu starts closed");
-
-  await selectAllAndMouseUp(browser);
-  await TestUtils.waitForCondition(
-    () => panel.getAttribute("panelopen") === "true",
-    "Selection menu opened"
-  );
-  return panel;
-}
 
 /**
  * Check that the menu opens with no chatbot provider configured, so that
@@ -107,6 +68,8 @@ add_task(async function test_show_menu_without_provider() {
   }
 });
 
+const RTL_PAGE = `data:text/html,<body style="margin:0"><p id="text" style="position:absolute;top:150px;left:500px;margin:0;font:20px/30px sans-serif">hi there</p></body>`;
+
 add_task(async function test_selection_menu_position_with_rtl_app_locale() {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -118,27 +81,26 @@ add_task(async function test_selection_menu_position_with_rtl_app_locale() {
 
   const panel = document.getElementById("selection-shortcut-action-panel");
 
-  await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
+  await BrowserTestUtils.withNewTab(RTL_PAGE, async browser => {
     await TestUtils.waitForCondition(
       () => getComputedStyle(browser).direction == "rtl",
       "Anchor resolved to RTL"
     );
 
-    const clickX = 150;
-    await selectAllAndMouseUp(browser, { releaseX: clickX, releaseY: 20 });
+    await selectNodeAndMouseUp(browser, { releaseX: 300, releaseY: 20 });
     await TestUtils.waitForCondition(
       () => panel.getAttribute("panelopen") === "true",
       "Selection menu opened"
     );
 
-    const browserRect = browser.getBoundingClientRect();
-    const panelRect = panel.getBoundingClientRect();
-    const clickViewportX = browserRect.left + clickX;
-    const margin = 10;
-    Assert.ok(
-      clickViewportX >= panelRect.left - margin &&
-        clickViewportX <= panelRect.right + margin,
-      `Popup (left=${panelRect.left}, right=${panelRect.right}) spans the click position (${clickViewportX}) even with an RTL app locale`
+    const selectionEndX = await SpecialPowers.spawn(browser, [], () => {
+      const rects = content.getSelection().getRangeAt(0).getClientRects();
+      return content.mozInnerScreenX + rects[rects.length - 1].right;
+    });
+    Assert.less(
+      Math.abs(visibleBox(panel).right - selectionEndX),
+      2,
+      "Popup ends at the end of the selection, mirrored for an RTL app locale"
     );
 
     const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
@@ -151,6 +113,290 @@ add_task(async function test_selection_menu_position_with_rtl_app_locale() {
     () => getComputedStyle(document.documentElement).direction == "ltr",
     "UI reverted to LTR"
   );
+});
+
+const POSITION_PAGE = `data:text/html,<body style="margin:0"><p id="text" style="position:absolute;top:150px;left:50px;width:300px;margin:0;font:20px/30px sans-serif">alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p id="low" style="position:fixed;bottom:0;left:50px;margin:0;font:20px/30px sans-serif">omega</p></body>`;
+
+async function selectNodeAndMouseUp(
+  browser,
+  { id = "text", backward = false, releaseX = 60, releaseY = 10 } = {}
+) {
+  await SimpleTest.promiseFocus(browser);
+  await SpecialPowers.spawn(browser, [], () =>
+    content.getSelection().removeAllRanges()
+  );
+  await BrowserTestUtils.synthesizeMouse(
+    browser,
+    10,
+    10,
+    { type: "mousedown" },
+    browser
+  );
+  const selected = await SpecialPowers.spawn(
+    browser,
+    [id, backward],
+    (nodeId, isBackward) => {
+      const node = content.document.getElementById(nodeId).firstChild;
+      const selection = content.getSelection();
+      if (isBackward) {
+        selection.setBaseAndExtent(node, node.length, node, 0);
+      } else {
+        selection.setBaseAndExtent(node, 0, node, node.length);
+      }
+      const range = selection.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      const rects = range.getClientRects();
+      return {
+        top: content.mozInnerScreenY + rect.top,
+        bottom: content.mozInnerScreenY + rect.bottom,
+        endX: content.mozInnerScreenX + rects[rects.length - 1].right,
+      };
+    }
+  );
+  await BrowserTestUtils.synthesizeMouse(
+    browser,
+    releaseX,
+    releaseY,
+    { type: "mouseup" },
+    browser
+  );
+  return selected;
+}
+
+/**
+ * Check that the menu hangs below the selection however it was made, and
+ * isn't dragged to the pointer when the mouse was released outside the page.
+ */
+add_task(async function test_selection_menu_position_below_selection() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...MORE_ACTIONS_PREFS,
+      ["browser.highlightToSearch.featureGate", true],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab(POSITION_PAGE, async browser => {
+    const panel = document.getElementById("selection-shortcut-action-panel");
+    const cases = [
+      { name: "forward", options: { releaseX: 200, releaseY: 220 } },
+      {
+        name: "backward",
+        options: { backward: true, releaseX: 60, releaseY: 155 },
+      },
+      {
+        name: "released above the page",
+        options: { backward: true, releaseX: 60, releaseY: -30 },
+      },
+      {
+        name: "released beside the page",
+        options: { releaseX: -50, releaseY: 220 },
+      },
+    ];
+    for (const { name, options } of cases) {
+      const selected = await selectNodeAndMouseUp(browser, options);
+      await TestUtils.waitForCondition(
+        () => panel.getAttribute("panelopen") === "true",
+        `Menu opened for the ${name} selection`
+      );
+      const box = visibleBox(panel);
+      Assert.greaterOrEqual(
+        box.top,
+        selected.bottom - 1,
+        `The menu starts below the ${name} selection`
+      );
+      Assert.less(
+        box.top,
+        selected.bottom + 20,
+        `The menu sits close under the ${name} selection`
+      );
+      Assert.less(
+        Math.abs(box.left - selected.endX),
+        2,
+        `The menu starts at the end of the ${name} selection`
+      );
+      await hideSelectionMenu(panel);
+    }
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+/**
+ * Check that a double click puts the menu at the end of the word, as it would
+ * be for that word selected by dragging, not where the pointer is.
+ */
+add_task(async function test_selection_menu_position_double_click() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...MORE_ACTIONS_PREFS,
+      ["browser.highlightToSearch.featureGate", true],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab(POSITION_PAGE, async browser => {
+    const panel = document.getElementById("selection-shortcut-action-panel");
+    await SimpleTest.promiseFocus(browser);
+    const word = await SpecialPowers.spawn(browser, [], () => {
+      const node = content.document.getElementById("text").firstChild;
+      const range = content.document.createRange();
+      range.setStart(node, 6);
+      range.setEnd(node, 10);
+      const rect = range.getBoundingClientRect();
+      return {
+        centerX: rect.left + 2,
+        centerY: rect.top + rect.height / 2,
+      };
+    });
+    for (const clickCount of [1, 2]) {
+      for (const type of ["mousedown", "mouseup"]) {
+        await BrowserTestUtils.synthesizeMouse(
+          browser,
+          word.centerX,
+          word.centerY,
+          { type, clickCount },
+          browser
+        );
+      }
+    }
+    await TestUtils.waitForCondition(
+      () => panel.getAttribute("panelopen") === "true",
+      "Menu opened for the double-clicked word"
+    );
+    const selected = await SpecialPowers.spawn(browser, [], () => {
+      const range = content.getSelection().getRangeAt(0);
+      const rects = range.getClientRects();
+      return {
+        endX: content.mozInnerScreenX + rects[rects.length - 1].right,
+        bottom: content.mozInnerScreenY + range.getBoundingClientRect().bottom,
+      };
+    });
+    const box = visibleBox(panel);
+    Assert.less(
+      Math.abs(box.left - selected.endX),
+      2,
+      "The menu starts at the end of the double-clicked selection"
+    );
+    Assert.greaterOrEqual(
+      box.top,
+      selected.bottom - 1,
+      "The menu starts below the double-clicked selection"
+    );
+    await hideSelectionMenu(panel);
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+const EDGE_PAGE = `data:text/html,<body style="margin:0"><p id="right" style="position:absolute;top:150px;right:10px;margin:0;font:20px/30px sans-serif">right edge</p><p id="left" style="position:absolute;top:250px;left:10px;margin:0;font:20px/30px sans-serif">left edge</p></body>`;
+
+/**
+ * Check that the menu stays inside the page area when the selection ends near
+ * its edge, instead of covering a sidebar or leaving the window.
+ */
+add_task(async function test_selection_menu_position_stays_in_page() {
+  for (const rtl of [false, true]) {
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        ...MORE_ACTIONS_PREFS,
+        ["browser.highlightToSearch.featureGate", true],
+        ...(rtl ? [["intl.l10n.pseudo", "bidi"]] : []),
+      ],
+    });
+    await BrowserTestUtils.withNewTab(EDGE_PAGE, async browser => {
+      const panel = document.getElementById("selection-shortcut-action-panel");
+      browser.style.marginInline = "300px";
+      await TestUtils.waitForCondition(
+        () => browser.getBoundingClientRect().left >= 300,
+        "The page area is narrower than the window, as with a sidebar"
+      );
+      const browserLeft = browser.screenX;
+      const browserRight = browserLeft + browser.getBoundingClientRect().width;
+      for (const id of ["right", "left"]) {
+        await selectNodeAndMouseUp(browser, { id });
+        await TestUtils.waitForCondition(
+          () => panel.getAttribute("panelopen") === "true",
+          `Menu opened for the ${id} edge selection`
+        );
+        const outer = panel.getOuterScreenRect();
+        await TestUtils.waitForCondition(
+          () => {
+            const rect = panel.getOuterScreenRect();
+            return rect.x >= browserLeft && rect.right <= browserRight;
+          },
+          `The menu is inside the page area for the ${id} edge selection${rtl ? " in RTL" : ""} (left=${outer.x}, right=${outer.right}, page ${browserLeft}-${browserRight})`
+        );
+        await hideSelectionMenu(panel);
+      }
+    });
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+/**
+ * Check that a selection with no room beneath it gets the menu above it.
+ */
+add_task(async function test_selection_menu_position_above_when_no_room() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...MORE_ACTIONS_PREFS,
+      ["browser.highlightToSearch.featureGate", true],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab(POSITION_PAGE, async browser => {
+    const panel = document.getElementById("selection-shortcut-action-panel");
+    const selected = await selectNodeAndMouseUp(browser, {
+      id: "low",
+      releaseX: 60,
+      releaseY: 20,
+    });
+    await TestUtils.waitForCondition(
+      () => panel.getAttribute("panelopen") === "true",
+      "Menu opened for the selection at the bottom of the page"
+    );
+    Assert.lessOrEqual(
+      visibleBox(panel).bottom,
+      selected.top + 1,
+      "The menu sits above a selection with no room beneath it"
+    );
+    await hideSelectionMenu(panel);
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+/**
+ * Check that with the feature gate off the menu is still placed from the
+ * pointer.
+ */
+add_task(async function test_selection_menu_position_gate_off() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...MORE_ACTIONS_PREFS,
+      ["browser.highlightToSearch.featureGate", false],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab(POSITION_PAGE, async browser => {
+    const panel = document.getElementById("selection-shortcut-action-panel");
+    const selected = await selectNodeAndMouseUp(browser, {
+      backward: true,
+      releaseX: 60,
+      releaseY: 155,
+    });
+    await TestUtils.waitForCondition(
+      () => panel.getAttribute("panelopen") === "true",
+      "Menu opened with the gate off"
+    );
+    Assert.less(
+      visibleBox(panel).top,
+      selected.bottom - 20,
+      "The menu follows the pointer at the start of the selection"
+    );
+    await hideSelectionMenu(panel);
+  });
+
+  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -186,40 +432,44 @@ add_task(async function test_no_menu_when_chatbot_blocked() {
 });
 
 /**
- * Check that a blocked chatbot and an unavailable search service together
- * leave no menu to show at all.
+ * Check that a blocked chatbot, an unavailable search service and a disabled
+ * Copy action together leave no menu to show at all.
  */
 add_task(async function test_no_menu_when_nothing_available() {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["browser.highlightToSearch.featureGate", true],
+      ["browser.highlightToSearch.copy.enabled", false],
       ["browser.ml.chat.enabled", false],
     ],
   });
   const spy = sinon.spy(GenAI, "handleShortcutsMessage");
   const panel = document.getElementById("selection-shortcut-action-panel");
 
-  // "failed" rather than the other statuses because it is the one that makes
-  // the default engine getters throw.
-  SearchService.forceInitializationStatusForTests("failed");
   try {
     await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
-      await selectAllAndMouseUp(browser);
-      await TestUtils.waitForCondition(
-        () => spy.called,
-        "Actor offered shortcuts to the parent"
-      );
+      // "failed" rather than the other statuses because it is the one that
+      // makes the default engine getters throw.
+      SearchService.forceInitializationStatusForTests("failed");
+      try {
+        await selectAllAndMouseUp(browser);
+        await TestUtils.waitForCondition(
+          () => spy.called,
+          "Actor offered shortcuts to the parent"
+        );
 
-      // openPopup() sets state synchronously, while the panelopen attribute
-      // only lands on popupshown, too late for this assertion.
-      Assert.equal(
-        panel.state,
-        "closed",
-        "Menu stays closed with neither chatbot nor search available"
-      );
+        // openPopup() sets state synchronously, while the panelopen attribute
+        // only lands on popupshown, too late for this assertion.
+        Assert.equal(
+          panel.state,
+          "closed",
+          "Menu stays closed with neither chatbot nor search available"
+        );
+      } finally {
+        SearchService.forceInitializationStatusForTests("success");
+      }
     });
   } finally {
-    SearchService.forceInitializationStatusForTests("success");
     spy.restore();
     await SpecialPowers.popPrefEnv();
   }
@@ -271,6 +521,7 @@ add_task(async function test_menu_closes_when_nothing_left_to_offer() {
       ["browser.highlightToSearch.featureGate", true],
       ["browser.highlightToSearch.enabled", true],
       ["browser.highlightToSearch.search.enabled", true],
+      ["browser.highlightToSearch.copy.enabled", false],
       ["browser.ml.chat.enabled", false],
     ],
   });
@@ -299,257 +550,6 @@ add_task(async function test_menu_closes_when_nothing_left_to_offer() {
   } finally {
     SearchService.forceInitializationStatusForTests("success");
     spy.restore();
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-/**
- * Check that Search stays hidden for an existing chatbot user while the
- * Highlight to Search feature gate is off, so release users see no change.
- */
-add_task(async function test_search_hidden_without_feature_gate() {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.highlightToSearch.featureGate", false],
-      ["browser.ml.chat.shortcuts", true],
-      ["browser.ml.chat.provider", "http://localhost:8080"],
-    ],
-  });
-
-  try {
-    await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
-      const panel = await showSelectionMenu(browser);
-
-      Assert.ok(
-        document.getElementById("search-action-button").hidden,
-        "Search stays hidden for an existing chatbot user while the gate is off"
-      );
-
-      panel.hide();
-    });
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-/**
- * Check that clicking Search opens the selection in a new tab with the
- * default engine, tagged with the text_selection SAP, and records the click.
- */
-add_task(async function test_search_action_click() {
-  Services.fog.testResetFOG();
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.highlightToSearch.featureGate", true],
-      ["browser.highlightToSearch.enabled", true],
-      ["browser.highlightToSearch.search.enabled", true],
-      ["browser.ml.chat.provider", ""],
-    ],
-  });
-  const loadSearchStub = sinon.stub(SearchUIUtils, "loadSearch");
-
-  try {
-    await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
-      const panel = await showSelectionMenu(browser);
-      const searchButton = document.getElementById("search-action-button");
-      Assert.ok(!searchButton.hidden, "Search is offered without a chatbot");
-      Assert.deepEqual(
-        Glean.sapImpressionCounts.textSelection.testGetValue(),
-        { [SearchService.defaultEngine.id]: 1 },
-        "Showing Search records one impression, for the default engine"
-      );
-
-      const panelHidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
-      searchButton.click();
-      await panelHidden;
-
-      Assert.ok(loadSearchStub.calledOnce, "loadSearch was called");
-      const args = loadSearchStub.firstCall.args[0];
-      Assert.equal(args.searchText, "hi", "Searches the selection");
-      Assert.equal(args.where, "tab", "Opens in a new tab");
-      Assert.equal(args.sapSource, "text_selection", "Tags the new SAP");
-      Assert.ok(args.triggeringPrincipal, "Carries a triggering principal");
-      Assert.ok(
-        "policyContainer" in args,
-        "Passes the policy container through"
-      );
-
-      const clicks = Glean.selectionMenu.actionClick.testGetValue();
-      Assert.equal(clicks.length, 1, "One action clicked");
-      Assert.equal(
-        clicks[0].extra.action,
-        "search",
-        "Clicked the search action"
-      );
-      Assert.equal(clicks[0].extra.selection, "2", "Records selection length");
-      Assert.equal(
-        clicks[0].extra.smart_window,
-        "false",
-        "Not a Smart Window click"
-      );
-    });
-  } finally {
-    loadSearchStub.restore();
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-/**
- * Check that with the chatbot available but Search turned off, only the AI
- * action is offered.
- */
-add_task(async function test_search_disabled_keeps_ai_action() {
-  Services.fog.testResetFOG();
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.highlightToSearch.featureGate", true],
-      ["browser.highlightToSearch.enabled", true],
-      ["browser.highlightToSearch.search.enabled", false],
-      ["browser.ml.chat.shortcuts", true],
-      ["browser.ml.chat.provider", "http://localhost:8080"],
-    ],
-  });
-
-  try {
-    await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
-      const panel = await showSelectionMenu(browser);
-
-      Assert.ok(
-        !document.getElementById("ai-action-button").hidden,
-        "AI action is offered"
-      );
-      Assert.ok(
-        document.getElementById("search-action-button").hidden,
-        "Search is hidden when turned off"
-      );
-      Assert.deepEqual(
-        Glean.sapImpressionCounts.textSelection.testGetValue(),
-        {},
-        "No impression is recorded while Search is hidden"
-      );
-
-      panel.hide();
-    });
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-async function doPrivateWindowImpressionTest(shouldRecordCounts) {
-  Services.fog.testResetFOG();
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.highlightToSearch.featureGate", true],
-      ["browser.highlightToSearch.enabled", true],
-      ["browser.highlightToSearch.search.enabled", true],
-      ["browser.ml.chat.provider", ""],
-      // This pref is the opposite of what it seems like it should be.
-      ["browser.engagement.search_counts.pbm", !shouldRecordCounts],
-    ],
-  });
-
-  const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-
-  try {
-    await BrowserTestUtils.openNewForegroundTab(
-      win.gBrowser,
-      "data:text/plain,hi"
-    );
-    const browser = win.gBrowser.selectedBrowser;
-    await SimpleTest.promiseFocus(browser);
-
-    const selectPromise = SpecialPowers.spawn(browser, [], () =>
-      ContentTaskUtils.waitForCondition(() => content.getSelection().toString())
-    );
-    win.goDoCommand("cmd_selectAll");
-    await selectPromise;
-    await BrowserTestUtils.synthesizeMouse(
-      browser,
-      60,
-      10,
-      { type: "mouseup" },
-      browser
-    );
-
-    const panel = win.document.getElementById(
-      "selection-shortcut-action-panel"
-    );
-    await TestUtils.waitForCondition(
-      () => panel.getAttribute("panelopen") === "true",
-      "Selection menu opened in a private window"
-    );
-    Assert.ok(
-      !win.document.getElementById("search-action-button").hidden,
-      "Search is offered in a private window"
-    );
-    Assert.deepEqual(
-      Glean.sapImpressionCounts.textSelection.testGetValue(),
-      shouldRecordCounts ? { [SearchService.defaultPrivateEngine.id]: 1 } : {},
-      "The impression follows the private browsing counts pref"
-    );
-  } finally {
-    await BrowserTestUtils.closeWindow(win);
-    await SpecialPowers.popPrefEnv();
-  }
-}
-
-/**
- * Check that the Search impression is recorded in a private window, using the
- * private default engine, unless private browsing counts are turned off.
- */
-add_task(async function test_private_window_impression_counts_enabled() {
-  await doPrivateWindowImpressionTest(true);
-});
-
-add_task(async function test_private_window_impression_counts_disabled() {
-  await doPrivateWindowImpressionTest(false);
-});
-
-/**
- * Check that Smart Window never offers the Search action.
- */
-add_task(async function test_smart_window_hides_search() {
-  Services.fog.testResetFOG();
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.highlightToSearch.featureGate", true],
-      ["browser.highlightToSearch.enabled", true],
-      ["browser.highlightToSearch.search.enabled", true],
-      ["browser.ml.chat.shortcuts", true],
-      ["browser.ml.chat.shortcuts.smartwindow", true],
-    ],
-  });
-
-  const win = await BrowserTestUtils.openNewBrowserWindow();
-
-  try {
-    win.document.documentElement.setAttribute("ai-window", "");
-
-    await BrowserTestUtils.openNewForegroundTab(
-      win.gBrowser,
-      "data:text/plain,hi"
-    );
-    const browser = win.gBrowser.selectedBrowser;
-    await selectAllAndMouseUp(browser, { win });
-
-    const panel = win.document.getElementById(
-      "selection-shortcut-action-panel"
-    );
-    await TestUtils.waitForCondition(
-      () => panel.getAttribute("panelopen") === "true",
-      "Selection menu opened in Smart Window"
-    );
-    Assert.ok(
-      win.document.getElementById("search-action-button").hidden,
-      "Search is not offered in Smart Window"
-    );
-    Assert.deepEqual(
-      Glean.sapImpressionCounts.textSelection.testGetValue(),
-      {},
-      "No impression is recorded in Smart Window"
-    );
-  } finally {
-    await BrowserTestUtils.closeWindow(win);
     await SpecialPowers.popPrefEnv();
   }
 });
@@ -585,136 +585,6 @@ add_task(async function test_no_menu_in_unsupported_context() {
     sandbox.restore();
     await SpecialPowers.popPrefEnv();
   }
-});
-
-/**
- * Check that shortcuts in Smart Window submit to Smart Window
- */
-add_task(async function test_smart_window_ask_chat() {
-  Services.fog.testResetFOG();
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.ml.chat.shortcuts", true],
-      ["browser.ml.chat.shortcuts.smartwindow", true],
-    ],
-  });
-
-  const submitChatMessage = sinon.stub();
-  const isSidebarOpenStub = sinon
-    .stub(AIWindowUI, "isSidebarOpen")
-    .returns(true);
-  const getSidebarAiWindowStub = sinon
-    .stub(AIWindowUI, "_getSidebarAiWindow")
-    .returns({ submitChatMessage });
-
-  const win = await BrowserTestUtils.openNewBrowserWindow();
-
-  try {
-    win.document.documentElement.setAttribute("ai-window", "");
-
-    await BrowserTestUtils.openNewForegroundTab(
-      win.gBrowser,
-      "data:text/plain,hi"
-    );
-    const browser = win.gBrowser.selectedBrowser;
-    await selectAllAndMouseUp(browser, { win });
-
-    const selectionPanel = win.document.getElementById(
-      "selection-shortcut-action-panel"
-    );
-    await TestUtils.waitForCondition(
-      () => selectionPanel.getAttribute("panelopen") === "true"
-    );
-    Assert.ok(
-      selectionPanel.hasAttribute("panelopen"),
-      "Shortcuts shown in Smart Window"
-    );
-
-    const popup = win.document.getElementById("chat-shortcuts-options-panel");
-    const shortcuts = win.document.getElementById("ai-action-button");
-    shortcuts.click();
-    await BrowserTestUtils.waitForEvent(popup, "popupshown");
-
-    popup.querySelector("toolbarbutton").click();
-
-    await TestUtils.waitForCondition(() => submitChatMessage.calledOnce);
-    Assert.equal(
-      submitChatMessage.firstCall.args[0].text,
-      "Summarize: hi",
-      "Prompt is label + selection"
-    );
-    Assert.equal(
-      submitChatMessage.firstCall.args[0].submitType,
-      "shortcuts",
-      "submitType is shortcuts"
-    );
-
-    const events = Glean.genaiChatbot.promptClick.testGetValue();
-    Assert.equal(events.length, 1, "One prompt click");
-    Assert.equal(events[0].extra.smart_window, "true", "Is smart window");
-
-    // The selection menu is one shared panel, so its probes have to mark the
-    // Smart Window flow to keep it out of Highlight to Search analysis.
-    const displayed = Glean.selectionMenu.displayed.testGetValue();
-    Assert.equal(
-      displayed.at(-1).extra.smart_window,
-      "true",
-      "Menu displayed in Smart Window"
-    );
-    const clicks = Glean.selectionMenu.actionClick.testGetValue();
-    Assert.equal(
-      clicks.at(-1).extra.smart_window,
-      "true",
-      "AI action clicked in Smart Window"
-    );
-  } finally {
-    isSidebarOpenStub.restore();
-    getSidebarAiWindowStub.restore();
-    await BrowserTestUtils.closeWindow(win);
-  }
-
-  await SpecialPowers.popPrefEnv();
-});
-
-/**
- * Check that Smart Window shortcuts show even when classic window
- * shortcuts have been hidden via browser.ml.chat.shortcuts.
- */
-add_task(async function test_smart_window_ask_chat_ignores_classic_toggle() {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.ml.chat.shortcuts", false],
-      ["browser.ml.chat.shortcuts.smartwindow", true],
-    ],
-  });
-
-  const win = await BrowserTestUtils.openNewBrowserWindow();
-
-  try {
-    win.document.documentElement.setAttribute("ai-window", "");
-
-    await BrowserTestUtils.openNewForegroundTab(
-      win.gBrowser,
-      "data:text/plain,hi"
-    );
-    const browser = win.gBrowser.selectedBrowser;
-    await selectAllAndMouseUp(browser, { win });
-
-    const selectionPanel = win.document.getElementById(
-      "selection-shortcut-action-panel"
-    );
-    await TestUtils.waitForCondition(
-      () => selectionPanel.getAttribute("panelopen") === "true"
-    );
-    Assert.ok(
-      selectionPanel.hasAttribute("panelopen"),
-      "Shortcuts shown in Smart Window even with classic shortcuts disabled"
-    );
-  } finally {
-    await BrowserTestUtils.closeWindow(win);
-  }
-
-  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -803,162 +673,6 @@ add_task(async function test_ai_action_dropdown() {
       getComputedStyle(background, "::after").backgroundImage,
       "none",
       "The caret survives the active-state flip"
-    );
-
-    // browser.nova.enabled's default varies by test configuration, so flip
-    // whatever the current value is to force an actual state change. A
-    // -moz-pref() media query re-evaluates asynchronously after the pref
-    // changes, so wait for the style to catch up rather than reading it
-    // right away.
-    const novaEnabled = Services.prefs.getBoolPref("browser.nova.enabled");
-    const borderRadiusBefore = getComputedStyle(background).borderRadius;
-    await SpecialPowers.pushPrefEnv({
-      set: [["browser.nova.enabled", !novaEnabled]],
-    });
-    await TestUtils.waitForCondition(
-      () => getComputedStyle(background).borderRadius !== borderRadiusBefore,
-      "Toggling the nova pref changes the button border radius"
-    );
-    Assert.notEqual(
-      getComputedStyle(background, "::after").backgroundImage,
-      "none",
-      "The caret is still drawn with the nova pref toggled"
-    );
-    await SpecialPowers.popPrefEnv();
-    await TestUtils.waitForCondition(
-      () => getComputedStyle(background).borderRadius === borderRadiusBefore,
-      "The border radius returns to its original value"
-    );
-    const panelHidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
-    panel.hide();
-    await panelHidden;
-  });
-
-  await SpecialPowers.popPrefEnv();
-});
-
-/**
- * Check that the menu's on/off state is reported as a state metric that
- * follows both the feature gate and the setting.
- */
-add_task(async function test_enabled_metric() {
-  for (const [gate, enabled] of [
-    [true, true],
-    [true, false],
-    [false, true],
-    [false, false],
-  ]) {
-    await SpecialPowers.pushPrefEnv({
-      set: [
-        ["browser.highlightToSearch.featureGate", gate],
-        ["browser.highlightToSearch.enabled", enabled],
-      ],
-    });
-    Assert.strictEqual(
-      Glean.selectionMenu.enabled.testGetValue(),
-      gate && enabled,
-      `Reports the menu with the gate ${gate} and the setting ${enabled}`
-    );
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-/**
- * Check that the AI submenu keeps its hide item until the Highlight to Search
- * feature gate is on, when Settings takes over turning the shortcut off.
- */
-add_task(async function test_hide_item_follows_feature_gate() {
-  for (const gate of [false, true]) {
-    await SpecialPowers.pushPrefEnv({
-      set: [
-        ["browser.highlightToSearch.featureGate", gate],
-        ["browser.ml.chat.shortcuts", true],
-        ["browser.ml.chat.shortcut.onboardingMouseoverCount", 2],
-        ["browser.ml.chat.provider", "http://localhost:8080"],
-      ],
-    });
-
-    await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
-      const panel = await showSelectionMenu(browser);
-
-      const popup = document.getElementById("chat-shortcuts-options-panel");
-      const shown = BrowserTestUtils.waitForEvent(popup, "popupshown");
-      EventUtils.synthesizeMouseAtCenter(
-        document.getElementById("ai-action-button"),
-        {},
-        window
-      );
-      await shown;
-
-      Assert.equal(
-        !!popup.querySelector("[data-l10n-id='genai-shortcuts-hide']"),
-        !gate,
-        `The hide item is ${gate ? "absent" : "present"} with the gate ${
-          gate ? "on" : "off"
-        }`
-      );
-
-      const popupHidden = BrowserTestUtils.waitForEvent(popup, "popuphidden");
-      popup.hidePopup();
-      await popupHidden;
-      const panelHidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
-      panel.hide();
-      await panelHidden;
-      await TestUtils.waitForCondition(
-        () => !panel.hasAttribute("panelopen"),
-        "The selection menu closed"
-      );
-    });
-
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-/**
- * Check the selection menu records its own display and action click events,
- * separately from the chatbot-scoped shortcuts probes.
- */
-add_task(async function test_selection_menu_events() {
-  Services.fog.testResetFOG();
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.ml.chat.shortcuts", true],
-      ["browser.ml.chat.shortcut.onboardingMouseoverCount", 2],
-      ["browser.ml.chat.provider", "http://localhost:8080"],
-    ],
-  });
-
-  await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
-    const panel = await showSelectionMenu(browser);
-
-    const displayed = Glean.selectionMenu.displayed.testGetValue();
-    Assert.equal(displayed.length, 1, "Menu displayed once");
-    Assert.ok(displayed[0].extra.delay, "Waited some time");
-    Assert.equal(displayed[0].extra.selection, 2, "Selected hi");
-    Assert.equal(
-      displayed[0].extra.smart_window,
-      "false",
-      "Not a Smart Window menu"
-    );
-
-    Assert.equal(
-      Glean.selectionMenu.actionClick.testGetValue(),
-      null,
-      "No action clicked yet"
-    );
-
-    const popup = document.getElementById("chat-shortcuts-options-panel");
-    document.getElementById("ai-action-button").click();
-    await BrowserTestUtils.waitForEvent(popup, "popupshown");
-
-    const clicks = Glean.selectionMenu.actionClick.testGetValue();
-    Assert.equal(clicks.length, 1, "One action clicked");
-    Assert.equal(clicks[0].extra.action, "ai", "Clicked the AI action");
-    Assert.equal(clicks[0].extra.selection, 2, "Selected hi");
-    Assert.equal(
-      clicks[0].extra.smart_window,
-      "false",
-      "Not a Smart Window click"
     );
 
     const panelHidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
@@ -1112,13 +826,14 @@ add_task(async function test_show_shortcuts() {
 
     SidebarController.hide();
   });
+
+  await SpecialPowers.popPrefEnv();
 });
 
 /**
  * Check that shortcuts shown on second tab
  */
 add_task(async function test_show_shortcuts_second_tab() {
-  // NB: this test runs after test_show_shortcuts, which showed shortcuts
   await SpecialPowers.pushPrefEnv({
     set: [
       ["browser.ml.chat.shortcuts", true],
@@ -1148,6 +863,8 @@ add_task(async function test_show_shortcuts_second_tab() {
       sandbox.restore();
     }
   );
+
+  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -1156,10 +873,13 @@ add_task(async function test_show_shortcuts_second_tab() {
 add_task(async function test_show_warning_label() {
   Services.fog.testResetFOG();
   await SpecialPowers.pushPrefEnv({
-    set: [["browser.ml.chat.shortcuts", true]],
+    set: [
+      ["browser.ml.chat.shortcuts", true],
+      ["browser.ml.chat.provider", "http://localhost:8080"],
+    ],
   });
   await BrowserTestUtils.withNewTab(
-    "data:text/plain,hi".repeat(1000),
+    "data:text/plain,hi".repeat(4000),
     async browser => {
       await selectAllAndMouseUp(browser);
 
@@ -1230,6 +950,8 @@ add_task(async function test_show_warning_label() {
       );
     }
   );
+
+  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -1337,6 +1059,7 @@ add_task(async function test_input_selection() {
   );
 
   sandbox.restore();
+  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -1489,6 +1212,9 @@ add_task(async function test_panel_actions_layout() {
       button.hidden = true;
     }
 
+    await SpecialPowers.pushPrefEnv({ set: MORE_ACTIONS_PREFS });
+    panel.updateActions(panel.selectionData.selection, browser);
+
     // moz-button maps the host aria-label and title onto the inner button, so
     // check the element that actually takes focus rather than the custom
     // element.
@@ -1519,6 +1245,7 @@ add_task(async function test_panel_actions_layout() {
       /^Search .+ for “hi”$/,
       "Search action names the engine and the selection"
     );
+    await SpecialPowers.popPrefEnv();
   });
 
   await SpecialPowers.popPrefEnv();
@@ -1610,112 +1337,4 @@ add_task(async function test_ime_composition_hides_panel() {
   });
 
   await SpecialPowers.popPrefEnv();
-});
-
-const DEFAULT_IGNORE_FIELDS = "input,moz-multiline-editor";
-
-/**
- * Check that textareas are ignored only while the Highlight to Search feature
- * gate is on, so existing chatbot users keep the menu there until then.
- */
-add_task(async function test_textarea_ignored_with_feature_gate() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.ml.chat.shortcuts.ignoreFields", DEFAULT_IGNORE_FIELDS]],
-  });
-  Assert.ok(
-    !GenAI.ignoredInputs.has("textarea"),
-    "Textareas are not ignored while the feature gate is off"
-  );
-
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.highlightToSearch.featureGate", true]],
-  });
-  Assert.ok(
-    GenAI.ignoredInputs.has("textarea"),
-    "Textareas are ignored while the feature gate is on"
-  );
-  Assert.ok(GenAI.ignoredInputs.has("input"), "Inputs are still ignored");
-
-  await SpecialPowers.popPrefEnv();
-  Assert.ok(
-    !GenAI.ignoredInputs.has("textarea"),
-    "Textareas are shown again once the feature gate is off"
-  );
-  await SpecialPowers.popPrefEnv();
-});
-
-async function selectTextareaAndMouseUp(browser) {
-  await SimpleTest.promiseFocus(browser);
-  await BrowserTestUtils.synthesizeMouse(
-    browser,
-    10,
-    10,
-    { type: "mousedown" },
-    browser
-  );
-  await SpecialPowers.spawn(browser, [], () => {
-    const textarea = content.document.querySelector("textarea");
-    textarea.focus();
-    textarea.select();
-  });
-  await BrowserTestUtils.synthesizeMouse(
-    browser,
-    60,
-    10,
-    { type: "mouseup" },
-    browser
-  );
-}
-
-/**
- * Check that selecting text in a textarea shows no menu while the feature gate
- * is on, and still does while it is off.
- */
-add_task(async function test_textarea_selection_menu() {
-  const panel = document.getElementById("selection-shortcut-action-panel");
-  const spy = sinon.spy(GenAI, "handleShortcutsMessage");
-
-  for (const featureGate of [true, false]) {
-    spy.resetHistory();
-    await SpecialPowers.pushPrefEnv({
-      set: [
-        ["browser.highlightToSearch.featureGate", featureGate],
-        ["browser.ml.chat.shortcuts.ignoreFields", DEFAULT_IGNORE_FIELDS],
-        ["browser.ml.chat.shortcuts", true],
-        ["browser.ml.chat.shortcut.onboardingMouseoverCount", 2],
-        ["browser.ml.chat.provider", "http://localhost:8080"],
-      ],
-    });
-
-    await BrowserTestUtils.withNewTab(
-      "data:text/html,<textarea>some text</textarea>",
-      async browser => {
-        await selectTextareaAndMouseUp(browser);
-        await TestUtils.waitForCondition(
-          () => spy.calledWith("GenAI:ShowShortcuts"),
-          "Actor offered the textarea selection to the parent"
-        );
-
-        if (featureGate) {
-          Assert.equal(
-            panel.state,
-            "closed",
-            "No menu for a textarea while the feature gate is on"
-          );
-        } else {
-          await TestUtils.waitForCondition(
-            () => panel.getAttribute("panelopen") === "true",
-            "Menu opens for a textarea while the feature gate is off"
-          );
-          const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
-          panel.hide();
-          await hidden;
-        }
-      }
-    );
-
-    await SpecialPowers.popPrefEnv();
-  }
-
-  spy.restore();
 });

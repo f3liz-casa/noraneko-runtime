@@ -66,6 +66,7 @@
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/Swizzle.h"
 #include "mozilla/gfx/Types.h"
+#include "mozilla/glean/GeckoviewMetrics.h"
 #include "mozilla/ipc/Shmem.h"
 #include "mozilla/java/EventDispatcherWrappers.h"
 #include "mozilla/java/GeckoAppShellWrappers.h"
@@ -73,6 +74,7 @@
 #include "mozilla/java/GeckoResultWrappers.h"
 #include "mozilla/java/GeckoSessionNatives.h"
 #include "mozilla/java/GeckoSystemStateListenerWrappers.h"
+#include "mozilla/java/GeckoViewScrollCaptureCallbackWrappers.h"
 #include "mozilla/java/PanZoomControllerNatives.h"
 #include "mozilla/java/SessionAccessibilityWrappers.h"
 #include "mozilla/java/SurfaceControlManagerWrappers.h"
@@ -135,7 +137,7 @@ static mozilla::LazyLogModule sGVSupportLog("GeckoViewSupport");
 // one.
 constinit static nsTArray<nsWindow*> gTopLevelWindows;
 
-static const double kTouchResampleVsyncAdjustMs = 5.0;
+static const int32_t kTouchResampleVsyncAdjustMs = 5;
 
 static const int32_t INPUT_RESULT_UNHANDLED =
     java::PanZoomController::INPUT_RESULT_UNHANDLED;
@@ -282,7 +284,7 @@ class NPZCSupport final
   void PostInputEvent(Lambda&& aLambda) {
     // Use priority queue for input events.
     nsAppShell::PostEvent(
-        MakeUnique<InputEvent<Lambda>>(this, std::move(aLambda)));
+        std::make_unique<InputEvent<Lambda>>(this, std::move(aLambda)));
   }
 
  public:
@@ -556,7 +558,7 @@ class NPZCSupport final
 
  public:
   int32_t HandleMouseEvent(int32_t aAction, int64_t aTime, int32_t aMetaState,
-                           float aX, float aY, int buttons) {
+                           float aX, float aY, int buttons, int32_t aToolType) {
     MOZ_ASSERT(AndroidBridge::IsJavaUiThread());
 
     RefPtr<IAPZCTreeManager> controller;
@@ -621,10 +623,13 @@ class NPZCSupport final
 
     ScreenPoint origin = ScreenPoint(aX, aY);
 
+    uint16_t inputSource = aToolType == java::sdk::MotionEvent::TOOL_TYPE_STYLUS
+                               ? MouseEvent_Binding::MOZ_SOURCE_PEN
+                               : MouseEvent_Binding::MOZ_SOURCE_MOUSE;
+
     MouseInput input(
-        mouseType, buttonType, MouseEvent_Binding::MOZ_SOURCE_MOUSE,
-        ConvertButtons(buttons), origin, nsWindow::GetEventTimeStamp(aTime),
-        nsWindow::GetModifiers(aMetaState));
+        mouseType, buttonType, inputSource, ConvertButtons(buttons), origin,
+        nsWindow::GetEventTimeStamp(aTime), nsWindow::GetModifiers(aMetaState));
 
     APZEventResult result = controller->Bridge()->ReceiveInputEvent(input);
     if (result.GetStatus() == nsEventStatus_eConsumeNoDefault) {
@@ -1115,7 +1120,7 @@ class LayerViewSupport final
 
    public:
     static UniquePtr<Event> MakeEvent(UniquePtr<Event>&& event) {
-      return MakeUnique<LayerViewEvent>(std::move(event));
+      return std::make_unique<LayerViewEvent>(std::move(event));
     }
 
     explicit LayerViewEvent(UniquePtr<Event>&& event)
@@ -1535,8 +1540,8 @@ class LayerViewSupport final
     };
 
     // Use priority queue for timing-sensitive event.
-    nsAppShell::PostEvent(
-        MakeUnique<LayerViewEvent>(MakeUnique<OnResumedEvent>(aObj)));
+    nsAppShell::PostEvent(std::make_unique<LayerViewEvent>(
+        std::make_unique<OnResumedEvent>(aObj)));
   }
 
   void RequestNewSurface() {
@@ -1736,12 +1741,12 @@ class LayerViewSupport final
     MOZ_RELEASE_ASSERT(aHardwareBuffer->mFormat == SurfaceFormat::R8G8B8A8);
 
     UniqueFileHandle acquireFence = aHardwareBuffer->GetAndResetAcquireFence();
-    uint8_t* srcBuf;
+    uint8_t* srcBuf = nullptr;
     res = AHardwareBuffer_lock(aHardwareBuffer->GetNativeBuffer(),
                                AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,
                                acquireFence.release(), nullptr,
                                reinterpret_cast<void**>(&srcBuf));
-    if (res < 0) {
+    if (res) {
       result->CompleteExceptionally(
           java::sdk::IllegalStateException::New(
               "Failed to lock screen pixels HardwareBuffer")
@@ -1751,6 +1756,7 @@ class LayerViewSupport final
     auto hardwareBufferUnlock = MakeScopeExit([&]() {
       AHardwareBuffer_unlock(aHardwareBuffer->GetNativeBuffer(), nullptr);
     });
+    MOZ_RELEASE_ASSERT(srcBuf);
 
     uint8_t* destBuf;
     res = AndroidBitmap_lockPixels(env, bitmap.Get(),
@@ -2662,6 +2668,75 @@ void GeckoViewSupport::RequestContentMetrics(
                 .Cast<jni::Throwable>());
         GVS_LOG("Error requesting content metrics - failed to query content");
       });
+}
+
+void GeckoViewSupport::RecordScrollCaptureTileResult(
+    const java::GeckoSession::Window::LocalRef& inst, int32_t aOutcome) {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  using Label = glean::geckoview::ScrollCaptureTileResultLabel;
+  Maybe<Label> label;
+  switch (aOutcome) {
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_SUCCESS:
+      label = Some(Label::eSuccess);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_CANCELED_BEFORE:
+      label = Some(Label::eCanceledBefore);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_CANCELED_INFLIGHT:
+      label = Some(Label::eCanceledInflight);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_NO_METRICS:
+      label = Some(Label::eNoMetrics);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_INVALID_SURFACE:
+      label = Some(Label::eInvalidSurface);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_OUTSIDE_CONTENT:
+      label = Some(Label::eOutsideContent);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_EMPTY_RECT:
+      label = Some(Label::eEmptyRect);
+      break;
+    case java::GeckoViewScrollCaptureCallback::TILE_RESULT_PAINT_ERROR:
+      label = Some(Label::ePaintError);
+      break;
+    default:
+      MOZ_ASSERT_UNREACHABLE(
+          "RecordScrollCaptureTileResult - unhandled outcome");
+      GVS_LOG("RecordScrollCaptureTileResult - unknown outcome %d", aOutcome);
+      return;
+  }
+
+  glean::geckoview::scroll_capture_tile_result.EnumGet(*label).Add(1);
+}
+
+void GeckoViewSupport::RecordScrollCaptureOutcome(
+    const java::GeckoSession::Window::LocalRef& inst, int32_t aOutcome) {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  using Label = glean::geckoview::ScrollCaptureOutcomeLabel;
+  Maybe<Label> label;
+  switch (aOutcome) {
+    case java::GeckoViewScrollCaptureCallback::OUTCOME_COMPLETE:
+      label = Some(Label::eComplete);
+      break;
+    case java::GeckoViewScrollCaptureCallback::OUTCOME_PARTIAL:
+      label = Some(Label::ePartial);
+      break;
+    case java::GeckoViewScrollCaptureCallback::OUTCOME_FAILED:
+      label = Some(Label::eFailed);
+      break;
+    case java::GeckoViewScrollCaptureCallback::OUTCOME_CANCELED:
+      label = Some(Label::eCanceled);
+      break;
+    default:
+      MOZ_ASSERT_UNREACHABLE("RecordScrollCaptureOutcome - unhandled outcome");
+      GVS_LOG("RecordScrollCaptureOutcome - unknown outcome %d", aOutcome);
+      return;
+  }
+
+  glean::geckoview::scroll_capture_outcome.EnumGet(*label).Add(1);
 }
 
 }  // namespace widget
@@ -3773,11 +3848,14 @@ void nsWindow::NotifyCompositorScrollUpdates(
           mLayerViewSupport.Access()}) {
     const auto& compositor = lvs->GetJavaCompositor();
     mContentDocumentDisplayed = true;
+    const auto session = compositor->GetSession();
     for (const auto& update : aUpdates) {
       compositor->NotifyCompositorScrollUpdate(
-          update.mMetrics.mVisualScrollOffset.x,
-          update.mMetrics.mVisualScrollOffset.y, update.mMetrics.mZoom.scale,
-          ConvertScrollUpdateSource(update.mSource));
+          java::GeckoSession::ScrollPositionUpdate::New(
+              session, update.mMetrics.mVisualScrollOffset.x,
+              update.mMetrics.mVisualScrollOffset.y,
+              update.mMetrics.mZoom.scale,
+              ConvertScrollUpdateSource(update.mSource)));
     }
   }
 }

@@ -201,7 +201,6 @@ class CompositorBridgeParentBase : public PCompositorBridgeParent,
       const LayersId& rootLayerTreeId) = 0;
   virtual mozilla::ipc::IPCResult RecvWillClose() = 0;
   virtual mozilla::ipc::IPCResult RecvPause() = 0;
-  virtual mozilla::ipc::IPCResult RecvRequestFxrOutput() = 0;
   virtual mozilla::ipc::IPCResult RecvResume() = 0;
   virtual mozilla::ipc::IPCResult RecvResumeAsync() = 0;
   virtual mozilla::ipc::IPCResult RecvNotifyChildCreated(
@@ -255,10 +254,10 @@ class CompositorBridgeParent final : public CompositorBridgeParentBase {
   void InitSameProcess(widget::CompositorWidget* aWidget,
                        const LayersId& aLayerTreeId);
 
-#ifdef XP_MACOSX
-  // macOS platform-specific initdata uses move semantics, which
-  // changes the method signature. Other platforms don't need to
-  // override the existing method.
+#if defined(XP_MACOSX) || defined(MOZ_WAYLAND)
+  // macOS and wayland initdata uses move semantics, which change
+  // the method signature. Other platforms don't need to override
+  // the existing method.
   mozilla::ipc::IPCResult RecvPCompositorWidgetConstructor(
       PCompositorWidgetParent* actor,
       CompositorWidgetInitData&& aInitData) override;
@@ -267,7 +266,6 @@ class CompositorBridgeParent final : public CompositorBridgeParentBase {
       const LayersId& aRootLayerTreeId) override;
   mozilla::ipc::IPCResult RecvWillClose() override;
   mozilla::ipc::IPCResult RecvPause() override;
-  mozilla::ipc::IPCResult RecvRequestFxrOutput() override;
   mozilla::ipc::IPCResult RecvResume() override;
   mozilla::ipc::IPCResult RecvResumeAsync() override;
   mozilla::ipc::IPCResult RecvNotifyChildCreated(
@@ -459,14 +457,6 @@ class CompositorBridgeParent final : public CompositorBridgeParentBase {
    * the compositor thread.
    */
   static LayerTreeState* GetLayerTreeState(LayersId aId);
-
-  /**
-   * Returns the TextureFactoryIdentifier of a compositor used by the given
-   * content process, if there is one. This must only be called on the
-   * compositor thread.
-   */
-  static Maybe<TextureFactoryIdentifier> GetTextureFactoryIdentifierForContent(
-      const dom::ContentParentId& aContentId);
 
   /**
    * If a shadow tree exists for the given id |aId|, return true.  Otherwise

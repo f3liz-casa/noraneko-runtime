@@ -366,6 +366,10 @@ already_AddRefed<PreloaderBase> FetchDriver::FindPreload(nsIURI* aURI) {
     // Preloads are mapped on the document, no document, no preload.
     return nullptr;
   }
+  if (mRequest->ContentPolicyType() != nsIContentPolicy::TYPE_FETCH) {
+    // Only plain fetch() requests can consume an as=fetch preload.
+    return nullptr;
+  }
   CORSMode cors;
   switch (mRequest->Mode()) {
     case RequestMode::No_cors:
@@ -447,8 +451,7 @@ nsresult FetchDriver::Fetch(AbortSignalImpl* aSignalImpl,
   MOZ_RELEASE_ASSERT(!mRequest->IsSynchronous(),
                      "Synchronous fetch not supported");
 
-  UniquePtr<mozilla::ipc::PrincipalInfo> principalInfo =
-      std::make_unique<mozilla::ipc::PrincipalInfo>();
+  auto principalInfo = std::make_unique<mozilla::ipc::PrincipalInfo>();
   nsresult rv = PrincipalToPrincipalInfo(mPrincipal, principalInfo.get());
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
@@ -728,11 +731,26 @@ nsresult FetchDriver::HttpFetch(
 #endif
   chan->SetNotificationCallbacks(this);
 
+  const RequestDestination destination =
+      mRequest->GetInterceptionTriggeringPrincipalInfo()
+          ? mRequest->InterceptionDestination()
+          : mRequest->Destination();
+
   nsCOMPtr<nsIClassOfService> cos(do_QueryInterface(chan));
-  // Mark channel as urgent-start if the Fetch is triggered by user input
-  // events.
-  if (cos && UserActivation::IsHandlingUserInput()) {
-    cos->AddClassFlags(nsIClassOfService::UrgentStart);
+  if (cos) {
+    // Like XHR, never let fetch be blocked by head CSS/JS loads, to avoid a
+    // deadlock where the server generates the CSS/JS only after a fetch.
+    // Other destinations, for example an image that a service worker fetches
+    // for an intercepted request, keep their class of service.
+    if (destination == RequestDestination::_empty) {
+      cos->AddClassFlags(nsIClassOfService::Unblocked);
+    }
+
+    // Mark channel as urgent-start if the Fetch is triggered by user input
+    // events.
+    if (UserActivation::IsHandlingUserInput()) {
+      cos->AddClassFlags(nsIClassOfService::UrgentStart);
+    }
   }
 
   // Step 3.5 begins "HTTP network or cache fetch".
@@ -875,8 +893,10 @@ nsresult FetchDriver::HttpFetch(
   }
 
   if (mIsTrackingFetch && StaticPrefs::network_http_tailing_enabled() && cos) {
+    // TailAllowed overrules Unblocked, like for XHR.
     cos->AddClassFlags(nsIClassOfService::Throttleable |
-                       nsIClassOfService::Tail);
+                       nsIClassOfService::Tail |
+                       nsIClassOfService::TailAllowed);
   }
 
   const auto fetchPriority = ToFetchPriority(mRequest->GetPriorityMode());
@@ -893,10 +913,7 @@ nsresult FetchDriver::HttpFetch(
       // request’s priority, initiator, destination, and render-blocking are
       // used in an implementation-defined manner to set the internal priority.
       // See corresponding preferences in StaticPrefList.yaml for more context.
-      const int32_t supportsPriorityDelta = [this, &fetchPriority]() {
-        auto destination = mRequest->GetInterceptionTriggeringPrincipalInfo()
-                               ? mRequest->InterceptionDestination()
-                               : mRequest->Destination();
+      const int32_t supportsPriorityDelta = [&destination, &fetchPriority]() {
         switch (destination) {
           case RequestDestination::Font:
             return FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_font,
@@ -1171,8 +1188,7 @@ FetchDriver::OnStartRequest(nsIRequest* aRequest) MOZ_CAN_RUN_SCRIPT_BOUNDARY {
     response = MakeSafeRefPtr<InternalResponse>(responseStatus, statusText,
                                                 mRequest->GetCredentialsMode());
 
-    UniquePtr<mozilla::ipc::PrincipalInfo> principalInfo =
-        std::make_unique<mozilla::ipc::PrincipalInfo>();
+    auto principalInfo = std::make_unique<mozilla::ipc::PrincipalInfo>();
     nsresult rv = PrincipalToPrincipalInfo(mPrincipal, principalInfo.get());
     if (NS_WARN_IF(NS_FAILED(rv))) {
       return rv;
@@ -1390,7 +1406,7 @@ FetchDriver::OnStartRequest(nsIRequest* aRequest) MOZ_CAN_RUN_SCRIPT_BOUNDARY {
     SRICheck::IntegrityMetadata(mRequest->GetIntegrity(), sourceUri, reporter,
                                 &mSRIMetadata);
     mSRIDataVerifier =
-        MakeUnique<SRICheckDataVerifier>(mSRIMetadata, channel, reporter);
+        std::make_unique<SRICheckDataVerifier>(mSRIMetadata, channel, reporter);
 
     // Do not retarget off main thread when using SRI API.
     return NS_OK;

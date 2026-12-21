@@ -148,6 +148,23 @@ search:
         Feature gate for highlight to search, the actions menu shown when text
         is selected on a page. Does not affect the user's own settings for the
         menu or its individual actions.
+    highlightToSearchIgnoredSites:
+      type: string
+      setPref:
+        branch: default
+        pref: browser.highlightToSearch.ignoredSites
+      description: >-
+        Comma-separated sites where the highlight to search actions menu is not
+        shown, because the page has its own menu for selected text. A site also
+        matches its subdomains.
+    highlightToSearchDetectPageMenus:
+      type: boolean
+      setPref:
+        branch: default
+        pref: browser.highlightToSearch.detectPageMenus
+      description: >-
+        Whether the highlight to search actions menu is not shown, or is hidden,
+        when the page shows its own floating menu next to the selected text.
 
 searchConfiguration:
   description: >-
@@ -322,6 +339,12 @@ urlbar:
         pref: browser.urlbar.autoFill.dismissalBlockDurationMs
         branch: user
       description: Duration in ms to block an origin or URL after user dismissal.
+    contextMenuFeatureGate:
+      type: boolean
+      fallbackPref: browser.urlbar.contextMenu.featureGate
+      description: >-
+        Whether a user interaction, such as right-clicking a urlbar result,
+        opens the result's context menu.
     deduplicationEnabled:
       type: boolean
       setPref:
@@ -457,14 +480,16 @@ urlbar:
         picks. If the user's query matches an AMP suggestion and the query is at
         least this many characters long, the suggestion will be shown as a top
         pick. Set to zero to disable.
-    quickSuggestAmpTopPickUseNovaIconSize:
-      type: boolean
+    quickSuggestAmpTopPickScoreForLargeIcon:
+      type: string
       setPref:
         branch: default
-        pref: browser.urlbar.quicksuggest.ampTopPickUseNovaIconSize
+        pref: browser.urlbar.quicksuggest.ampTopPickScoreForLargeIcon
       description: >-
-        Whether or not use the Nova icon size for AMP suggestion.
-        Otherwise, use standard rich-suggestion size.
+        The minimum score a top-pick AMP suggestion must have to be shown with
+        the large-icon UI treatment used for other top picks, as a decimal
+        string (e.g., "1.0"). If it's an empty string or otherwise can't be
+        parsed with parseFloat, the small-icon UI treatment will be used.
     quickSuggestDynamicSuggestionTypes:
       type: string
       setPref:
@@ -615,6 +640,12 @@ urlbar:
       description: >-
         When selecting and hovering over certain types of urlbar results,
         replace their URLs with strings that explain why they're shown.
+    resultTargetMenuFeatureGate:
+      type: boolean
+      fallbackPref: browser.urlbar.resultTargetMenu.featureGate
+      description: >-
+        Whether urlbar result menus offer "Open in New Tab", "Open in New
+        Window", etc.
     semanticHistoryEnable:
       type: boolean
       setPref:
@@ -715,6 +746,16 @@ urlbar:
         '[["FR",["en-*","fr-*"]],["*",["fr-*"]]]' means France in English or
         French, or a French locale anywhere. An empty value disables
         multilingual embeddings everywhere.
+    semanticHistoryDomainScopedSearch:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.urlbar.suggest.semanticHistory.domainScopedSearch
+      description: >-
+        Whether a semantic history search starting with an origin or URL, like
+        "example.com some topic" or "https://example.com/some-topic", only
+        returns pages from that domain and its subdomains, using the rest of
+        the search string as the query. Off by default.
     semanticHistoryInSeparateGroup:
       type: boolean
       setPref:
@@ -753,6 +794,14 @@ urlbar:
       description: >-
         Whether or not to show calculator results when a user types a valid
         calculation string into the urlbar.
+    temporalFeatureGate:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.urlbar.temporal.featureGate
+      description: >-
+        Feature gate that controls whether all aspects of the temporal search
+        suggestions feature are exposed to the user.
     trackerCountFeatureGate:
       type: boolean
       fallbackPref: browser.urlbar.trackerCount.featureGate
@@ -1049,10 +1098,7 @@ preonboarding:
 moreFromMozilla:
   description: "New page on about:preferences to suggest more Mozilla products"
   owner: omc-core@mozilla.com
-  hasExposure: true
-  exposureDescription: >-
-    Exposure is sent once per browsing session when the about:preferences URL is
-    first accessed.
+  hasExposure: false
   variables:
     enabled:
       type: boolean
@@ -1243,6 +1289,13 @@ newtabAdsReporting:
         pref:  browser.newtabpage.activity-stream.discoverystream.reportAds.enabled
       description: >-
         Enable reporting for ads
+    reportAdsNewReasonsEnabled:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.newtabpage.activity-stream.discoverystream.reportAds.newReasons.enabled
+      description: >-
+        Enable updated reporting reasons for ads
 
 newtabContextualContent:
   description: about:newtab contextual content feed
@@ -2339,6 +2392,21 @@ autofill-suppress-unrecognized-autocomplete:
         unclassified: it is offered no dropdown of its own, and it is not
         filled when autofill is triggered from another field in the same form.
 
+autocomplete-remove-records:
+  description: >-
+    Let users remove saved records directly from the autocomplete dropdown.
+  owner: klu@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      setPref:
+        branch: default
+        pref: browser.autocomplete.removeRecords.enabled
+      description: >-
+        If true, dropdown entries for saved logins, credit cards, addresses,
+        and form history show an action that removes that record.
+
 autofill-addresses-rust-storage:
   description: Application Services (Rust) storage backend for saved addresses
   owner: dlee@mozilla.com
@@ -2366,6 +2434,32 @@ autofill-credit-cards-rust-storage:
       setPref:
         branch: user
         pref: extensions.formautofill.creditCards.storage.rust.enabled
+
+autofill-credit-cards-drop-undecryptable:
+  description: >-
+    Leave saved credit cards whose number cannot be decrypted out of the
+    migration to the Rust autofill store, instead of failing the migration.
+  owner: dlee@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      description: >-
+        If true, a migration leaves out credit cards whose number cannot be
+        decrypted when another card's number decrypted in the same attempt, or
+        once afterAttempts attempts have failed and the last of them failed to
+        decrypt a card too. If false, such cards fail the migration.
+      type: boolean
+      setPref:
+        branch: user
+        pref: extensions.formautofill.creditCards.storage.rust.dropUndecryptable
+    afterAttempts:
+      description: >-
+        How many migration attempts must have failed before cards whose number
+        cannot be decrypted are left out even when no other card decrypted.
+      type: int
+      setPref:
+        branch: user
+        pref: extensions.formautofill.creditCards.storage.rust.dropUndecryptableAfterAttempts
 
 shellService:
   description: "Interface with OS, e.g., pinning and set default"
@@ -3147,6 +3241,14 @@ gleanInternalSdk:
       setPref:
         branch: user
         pref: telemetry.fog.enable_fog_transport
+    applyStoredClientID:
+      type: boolean
+      description: |
+        Whether or not the Glean SDK should apply the value of FOG's backup client ID,
+        in cases where the Glean SDK was unable to find one in its own storage.
+      setPref:
+        branch: user
+        pref: telemetry.fog.apply_stored_client_id
 
 legacyTelemetry:
   description: "Controls for the Legacy Telemetry data collection system"
@@ -3347,30 +3449,6 @@ networking:
       setPref:
         branch: default
         pref: "network.preconnect"
-    http3CCalgorithm:
-      description: The congestion control algorithm with which to configure neqo. 0 for NewReno, 1 for Cubic
-      type: int
-      setPref:
-        branch: default
-        pref: "network.http.http3.cc_algorithm"
-    http3SlowStartAlgorithm:
-      description: The slow start algorithm with which to configure neqo. Use 0 for Classic, 1 for HyStart++, 2 for SEARCH.
-      type: int
-      setPref:
-        branch: default
-        pref: "network.http.http3.slow_start_algorithm"
-    http3HyStartAlternativeCssBaseline:
-      description: Whether the HyStart++ alternative CSS baseline value should be used. Has no effect if HyStart++ is not used.
-      type: boolean
-      setPref:
-        branch: default
-        pref: "network.http.http3.hystart_alternative_css_baseline"
-    http3SpuriousRecovery:
-      description: Whether Spurious Congestion Event Recovery is turned on.
-      type: boolean
-      setPref:
-        branch: default
-        pref: "network.http.http3.spurious_recovery"
     enableOffMainThreadStreamDecompression:
       description: Whether to enable decompression of network streams off-main-thread
       type: boolean
@@ -3383,18 +3461,6 @@ networking:
       setPref:
         branch: default
         pref: "network.decompression_off_mainthread_min_size"
-    dnsGracePeriod:
-      description: The grace period allows the DNS cache to use expired entries, while kicking off a revalidation in the background.
-      type: int
-      setPref:
-        branch: default
-        pref: "network.dnsCacheExpirationGracePeriod"
-    dnsNegativeCacheExpiration:
-      description: Lifetime (in seconds) of a negative (failed/empty) DNS cache entry.
-      type: int
-      setPref:
-        branch: default
-        pref: "network.dnsNegativeCacheExpiration"
     http3UseNSPRForIO:
       description: true by default using legacy UDP IO via NSPR. When set to false, uses new UDP IO via Fast UDP for Firefox project.
       type: boolean
@@ -3449,6 +3515,60 @@ networkingDNS:
       setPref:
         branch: default
         pref: "network.dnsCacheEntries"
+    dnsGracePeriod:
+      description: The grace period allows the DNS cache to use expired entries, while kicking off a revalidation in the background.
+      type: int
+      setPref:
+        branch: default
+        pref: "network.dnsCacheExpirationGracePeriod"
+    dnsNegativeCacheExpiration:
+      description: Lifetime (in seconds) of a negative (failed/empty) DNS cache entry.
+      type: int
+      setPref:
+        branch: default
+        pref: "network.dnsNegativeCacheExpiration"
+
+networkingCongestionControl:
+  description: "Networking (Necko) HTTP/3 congestion control"
+  owner: omansfeld@mozilla.com
+  hasExposure: false
+  variables:
+    http3CCalgorithm:
+      description: The congestion control algorithm with which to configure neqo. 0 for NewReno, 1 for Cubic
+      type: int
+      setPref:
+        branch: default
+        pref: "network.http.http3.cc_algorithm"
+    http3SlowStartAlgorithm:
+      description: The slow start algorithm with which to configure neqo. Use 0 for Classic, 1 for HyStart++, 2 for SEARCH.
+      type: int
+      setPref:
+        branch: default
+        pref: "network.http.http3.slow_start_algorithm"
+    http3HyStartAlternativeCssBaseline:
+      description: Whether the HyStart++ alternative CSS baseline value should be used. Has no effect if HyStart++ is not used.
+      type: boolean
+      setPref:
+        branch: default
+        pref: "network.http.http3.hystart_alternative_css_baseline"
+    http3SpuriousRecovery:
+      description: Whether Spurious Congestion Event Recovery is turned on.
+      type: boolean
+      setPref:
+        branch: default
+        pref: "network.http.http3.spurious_recovery"
+    http3Abe:
+      description: Whether Alternative Backoff with ECN (RFC 8511) is turned on. Has no effect unless network.http.http3.cc_algorithm is 1 (Cubic) and network.http.http3.ecn_mark is true.
+      type: boolean
+      setPref:
+        branch: default
+        pref: "network.http.http3.abe"
+    http3EcnMark:
+      description: Whether to set ECN marks on outgoing HTTP/3 datagrams and react to ECN-CE feedback from the peer.
+      type: boolean
+      setPref:
+        branch: default
+        pref: "network.http.http3.ecn_mark"
 
 networkingConnections:
   description: "Networking (Necko) Connections"
@@ -3613,6 +3733,12 @@ networkPrioritization:
       setPref:
         branch: default
         pref: "network.http.priority_header.enabled"
+    h3SendInitialPriorityUpdate:
+      description: Whether a PRIORIY_UPDATE frame should be sent on the Http/3 control stream at the beginning of each request.
+      type: boolean
+      setPref:
+        branch: default
+        pref: "network.http.http3.send_initial_priority_update"
     fetchPriority:
       description: Whether fetch priority is enabled
       type: boolean
@@ -4283,8 +4409,8 @@ legacyHeartbeat:
   owner: beth@mozilla.com
   hasExposure: false
   schema:
-    uri: "resource://normandy/schemas/LegacyHeartbeat.schema.json"
-    path: "toolkit/components/normandy/schemas/LegacyHeartbeat.schema.json"
+    uri: "chrome://nimbus/content/schemas/LegacyHeartbeat.schema.json"
+    path: "browser/components/nimbus/schemas/LegacyHeartbeat.schema.json"
   variables:
     survey:
       type: json
@@ -5099,6 +5225,12 @@ nimbusTelemetry:
         Configuration for the nimbus_targeting_environment telemetry category.
       type: json
 
+    reducedEnrollmentStatusTelemetryEnabled:
+      description: >
+        Whether or not the client should submit reduced enrollment status
+        telemetry.
+      type: boolean
+
   schema:
     uri: resource://nimbus/schemas/NimbusTelemetryFeature.schema.json
     path: toolkit/components/nimbus/schemas/NimbusTelemetryFeature.schema.json
@@ -5442,6 +5574,34 @@ linkPreviews:
         sub-pref and values objects indicating the desired branch and value
         defaulting to clearing the user branch value.
 
+generatedWidgets:
+  description: >-
+    Custom widgets: lets users create widgets from a prompt with AI and shows
+    the Widget Studio panel in the sidebar.
+  owner: fchasen@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.widgets.generated.enabled
+      description: >-
+        If true, shows the Widget Studio panel in the sidebar and lets users
+        create widgets.
+
+resourceMonitor:
+  description: Resource Monitor sidebar panel
+  owner: tthorne@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.resourceMonitor.enabled
+      description: If true, the Resource Monitor sidebar panel is available.
+
 sidebar:
   description: Sidebar feature configuration
   owner: elee@mozilla.com
@@ -5499,6 +5659,11 @@ setToDefaultPrompt:
     message:
       description: Message to show instead of the default prompt
       type: json
+    disablePrompt:
+      description: >-
+        Don't show the startup default browser prompt, either the built-in
+        prompt or the spotlight version.
+      type: boolean
 
 tabNotes:
   description: >-
@@ -6156,12 +6321,6 @@ ipc:
       setPref:
         branch: user
         pref: "dom.ipc.processPrelaunch.fission.number"
-    preallocated_lowmem_mb:
-      description: Limit preallocated processes below this memory size (in MB).
-      type: int
-      setPref:
-        branch: user
-        pref: "dom.ipc.processPrelaunch.lowmem_mb"
     priority_manager_enabled:
       description: Determines whether Firefox uses the Process Priority Manager to adjust CPU priority based on importance.
       type: boolean
@@ -6297,6 +6456,41 @@ smartWindow:
         Enables Smart Page creation entries in the page, tab, and tab group
         context menus. Existing Smart Window and AI Tab eligibility checks
         still apply.
+    authImpl:
+      type: string
+      enum:
+        - ""
+        - guest
+        - fxa
+      description: >-
+        The Smart Window auth provider: "" to use a guest token until the user
+        signs in to a Mozilla account, "guest" to always use a guest token, or
+        "fxa" to require a Mozilla account. Written to
+        browser.smartwindow.auth.impl, replacing any value it has. Not reset
+        on unenrollment: the guest token fallback switches back to FxA.
+    guestMode:
+      type: string
+      setPref:
+        branch: user
+        pref: browser.smartwindow.auth.guest.mode
+      enum:
+        - fetch
+        - tab
+      description: >-
+        How Smart Window obtains a guest token: "fetch" requests it in the
+        background, "tab" opens the guest verification page in a tab.
+    smartbarIntent:
+      type: string
+      fallbackPref: browser.smartwindow.smartbar.intent
+      enum:
+        - ""
+        - search
+        - chat
+      description: >-
+        "search" or "chat" pins the smart bar to that action instead of the
+        intent classifier. The urlbar Ask suggestion still appears when pinned
+        to search. While pinned, detected_intent telemetry reports the pinned
+        value rather than the classifier's for non-navigate requests.
 
 smartWindowAgentWatch:
   description: >-
@@ -6315,14 +6509,6 @@ smartWindowAgentWatch:
       description: >-
         Enables the Smart Window Agent Watch feature when true. Set to false
         to disable the rollout.
-    supportedRegions:
-      type: string
-      setPref:
-        branch: default
-        pref: browser.smartwindow.agent.supportedRegions
-      description: >-
-        Comma-separated list of region codes where the agent watch command is
-        available, for example "US,CA".
     monitorAnnouncement:
       type: boolean
       setPref:
@@ -6581,3 +6767,20 @@ nova:
         branch: default
         pref: browser.nova.enabled
       description: Whether Nova is enabled.
+
+# Bug 2072122: Trusted Types readiness experiment only, to be removed.
+trustedTypesReadinessTelemetry:
+  description: >-
+    Recording of the security.trusted_types_readiness Glean metric, which
+    measures per document how ready pages are to adopt Trusted Types.
+  owner: fbraun@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      setPref:
+        branch: default
+        pref: dom.security.trusted_types.readiness_telemetry.enabled
+      description: >-
+        Whether the security.trusted_types_readiness metric is recorded at
+        document destruction.

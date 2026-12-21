@@ -6,7 +6,6 @@ import { AITabStore } from "moz-src:///browser/components/aiwindow/ui/modules/AI
 import { getHeadingFont } from "moz-src:///browser/components/aiwindow/ui/modules/AITabHeadingFont.sys.mjs";
 import { ConversationStore } from "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs";
 import { getSmartPageName } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
-import { A2UI } from "../modules/A2UI.mjs";
 
 /**
  * A stored AI Tab record.
@@ -17,7 +16,7 @@ import { A2UI } from "../modules/A2UI.mjs";
 /**
  * A page prepared for rendering.
  *
- * @typedef {import("../modules/A2UI.mjs").HydratedAITabData} HydratedAITabData
+ * @typedef {import("../modules/A2UI.sys.mjs").HydratedAITabData} HydratedAITabData
  */
 
 /**
@@ -44,12 +43,20 @@ import { A2UI } from "../modules/A2UI.mjs";
  *   {success: false, error: string}} AITabPageLookupResponse
  */
 
+const SMART_PAGE_ICON_URL =
+  "chrome://browser/content/aiwindow/assets/smart-page-16.svg";
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  A2UI: "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  captureThumbnail:
+    "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
+  getImageUrls:
+    "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
@@ -57,6 +64,19 @@ ChromeUtils.defineESModuleGetters(lazy, {
 ChromeUtils.defineLazyGetter(lazy, "fluentStrings", () => {
   return new Localization(["preview/aiWindow.ftl"], true);
 });
+
+let smartPageIconDataURI = null;
+
+async function getSmartPageIconDataURI() {
+  if (!smartPageIconDataURI) {
+    const response = await fetch(SMART_PAGE_ICON_URL);
+    const svg = await response.text();
+    smartPageIconDataURI = Services.io.newURI(
+      `data:image/svg+xml,${encodeURIComponent(svg)}`
+    );
+  }
+  return smartPageIconDataURI;
+}
 
 /**
  * Renders the eyebrow shown above a generated page's title.
@@ -100,6 +120,8 @@ export class AITabParent extends JSWindowActorParent {
   #headingFontPromise = null;
   #tab;
   #pageUuid;
+  #latestPageRefresh;
+  #initialPageLoad;
 
   actorCreated() {
     this.#headingFontPromise = this.#loadHeadingFont();
@@ -109,12 +131,13 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   didDestroy() {
+    this.#pageUuid = undefined;
     this.#setTab(null);
   }
 
   #setTab(tab) {
     this.#tab?.removeEventListener("TabSelect", this.#onTabSelect);
-    this.#tab?.linkedBrowser.removeEventListener(
+    this.#tab?.linkedBrowser?.removeEventListener(
       "SwapDocShells",
       this.#onSwapDocShells
     );
@@ -123,6 +146,7 @@ export class AITabParent extends JSWindowActorParent {
       this.#onWindowActivate
     );
 
+    this.#latestPageRefresh = undefined;
     this.#tab = tab;
 
     this.#tab?.addEventListener("TabSelect", this.#onTabSelect);
@@ -139,7 +163,10 @@ export class AITabParent extends JSWindowActorParent {
   async receiveMessage({ data, name }) {
     switch (name) {
       case "AITab:GetPage":
-        return this.#handleGetPage();
+        this.#initialPageLoad ??= this.#handleGetPage().finally(() => {
+          this.#initialPageLoad = undefined;
+        });
+        return this.#initialPageLoad;
       case "AITab:GetHeadingFont":
         return { font: await this.#headingFontPromise };
       case "AITab:DeletePage":
@@ -200,24 +227,29 @@ export class AITabParent extends JSWindowActorParent {
     this.#setTab(browser.documentGlobal.gBrowser.getTabForBrowser(browser));
   };
 
+  #onTabSelect = () => {
+    this.#refreshPage().catch(console.error);
+  };
+
   /**
-   * Handles TabSelect events to check whether the data for the
-   * Smart Page has changed. If it has a message is sent to the
-   * child actor to refresh the page.
+   * Checks for a stored revision when the tab is selected or the window gains
+   * focus. Sends any updated page to the child actor.
    *
-   * @returns {Promise<void>} Resolves after checking for an updated version.
+   * @returns {Promise<void>} Resolves after checking for and sending any update.
    */
-  #onTabSelect = async () => {
-    const pageDataResults = await this.#getPageData();
-    if (!this.#tab) {
+  async #refreshPage() {
+    const refresh = Symbol();
+    this.#latestPageRefresh = refresh;
+    await this.#initialPageLoad;
+    if (!this.#tab || this.#latestPageRefresh !== refresh) {
       return;
     }
 
-    if (!pageDataResults || !pageDataResults.pageData) {
+    const { pageData } = (await this.#getPageData()) ?? {};
+    if (!pageData || this.#latestPageRefresh !== refresh) {
       return;
     }
 
-    const { pageData } = pageDataResults;
     if (this.#pageUuid === pageData.uuid) {
       return;
     }
@@ -229,7 +261,7 @@ export class AITabParent extends JSWindowActorParent {
 
     this.sendAsyncMessage("AITab:RefreshPageData", page);
     this.#pageUuid = pageData.uuid;
-  };
+  }
 
   /**
    * Gets the page data for a Smart Page from the AITabStore
@@ -249,11 +281,11 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * Gets the hydrated surface data for rendering the Smart Page
+   * Prepares the page and schedules thumbnail recovery after the initial data.
    *
    * @param {AITabRow} pageData - Stored version to hydrate.
    *
-   * @returns {AITabData|null} Renderable page, or null when no surface exists.
+   * @returns {AITabData|null} Renderable page, or null without a surface.
    */
   #getPageForUI(pageData) {
     const surface = pageData?.components?.surface;
@@ -261,14 +293,51 @@ export class AITabParent extends JSWindowActorParent {
       return null;
     }
 
-    const a2ui = new A2UI(surface);
-    const page = a2ui.toUI();
-
-    return {
+    const a2ui = new lazy.A2UI(surface);
+    const page = {
       ...pageData,
-      ...page,
+      ...a2ui.toUI(),
       createdAtLabel: formatCreatedAt(pageData.createdAt),
     };
+    const imageUrls = lazy.AITab.getSourceImageUrls(
+      lazy.getImageUrls(page),
+      pageData.context?.urlsUsed
+    );
+
+    if (imageUrls.size) {
+      // Let the page response reach the child before the thumbnail update.
+      Services.tm.dispatchToMainThread(() => {
+        if (this.#pageUuid === page.uuid) {
+          this.#sendThumbnails(a2ui, page, imageUrls).catch(console.error);
+        }
+      });
+    }
+
+    const pageWithoutImages = { ...page };
+    a2ui.replaceImagesWithThumbnails(pageWithoutImages, new Map());
+    return pageWithoutImages;
+  }
+
+  /**
+   * @param {A2UI} a2ui - Hydrates the saved page's image fields.
+   * @param {AITabData} page - The page revision whose images are being resolved.
+   * @param {Set<string>} imageUrls - Source preview URLs allowed for this page.
+   */
+  async #sendThumbnails(a2ui, page, imageUrls) {
+    const thumbnails = new Map();
+    await Promise.all(
+      Array.from(imageUrls, async url => {
+        const thumbnail = await lazy.captureThumbnail(url);
+        if (thumbnail) {
+          thumbnails.set(url, thumbnail);
+        }
+      })
+    );
+
+    if (this.#pageUuid === page.uuid && thumbnails.size) {
+      a2ui.replaceImagesWithThumbnails(page, thumbnails);
+      this.sendAsyncMessage("AITab:RefreshPageData", page);
+    }
   }
 
   /**
@@ -300,6 +369,7 @@ export class AITabParent extends JSWindowActorParent {
         return { success: true, page: null };
       }
 
+      this.#storeFavicon(url).catch(console.error);
       this.#pageUuid = pageData.uuid;
       return { success: true, page };
     } catch (error) {
@@ -350,6 +420,8 @@ export class AITabParent extends JSWindowActorParent {
       // stranded on the unavailable state with nowhere to go.
       if (page) {
         await AITabStore.deleteBySlug(page.slug);
+        this.#latestPageRefresh = undefined;
+        this.#pageUuid = undefined;
         Glean.smartWindow.aitabDelete.record();
 
         // The page is gone from here on. If clearing the conversation fails,
@@ -401,6 +473,25 @@ export class AITabParent extends JSWindowActorParent {
   async #removeFromHistory(slug, tabURL) {
     const urls = new Set([lazy.AITab.buildViewerURL(slug), tabURL]);
     await lazy.PlacesUtils.history.remove([...urls]);
+  }
+
+  /**
+   * Stores the smart page icon in Places for the page URL, so page-icon:
+   * lookups (mention chips, chat links, urlbar) resolve it. The tab icon is a
+   * chrome: URL, which FaviconLoader never stores. Skipped wherever the visit
+   * itself would not be kept.
+   *
+   * @param {string} url - The tab URL, already validated by #currentPage.
+   */
+  async #storeFavicon(url) {
+    if (!Services.prefs.getBoolPref("places.history.enabled", true)) {
+      return;
+    }
+    await lazy.PlacesUtils.favicons.setFaviconForPage(
+      Services.io.newURI(url),
+      Services.io.newURI(SMART_PAGE_ICON_URL),
+      await getSmartPageIconDataURI()
+    );
   }
 
   /**

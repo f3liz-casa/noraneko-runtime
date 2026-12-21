@@ -16,12 +16,10 @@ let TEST_SEARCHES = ["Bob Vylan", "Glasgow Weather", "Joy Formidable"];
 let defaultEngine;
 
 function makeRecentSearchResult(context, engine, suggestion) {
-  let result = makeFormHistoryResult(context, {
+  return makeFormHistoryResult(context, {
     suggestion,
     engineName: engine.name,
   });
-  delete result.payload.lowerCaseSuggestion;
-  return result;
 }
 
 async function addSearches(searches = TEST_SEARCHES) {
@@ -80,18 +78,25 @@ add_task(async function test_disabled() {
     matches: [],
   });
 
-  for (let sapName of UrlbarShared.SEARCHBAR_SAPS) {
-    info(`Check whether prefs don't disable it in ${sapName}`);
-    let context = createContext("", { isPrivate: false, sapName });
-    await check_results({
-      context,
-      matches: [
-        makeRecentSearchResult(context, defaultEngine, "Joy Formidable"),
-        makeRecentSearchResult(context, defaultEngine, "Glasgow Weather"),
-        makeRecentSearchResult(context, defaultEngine, "Bob Vylan"),
-      ],
-    });
-  }
+  info("Check whether prefs disable it in newtab_searchbar");
+  await check_results({
+    context: createContext("", {
+      isPrivate: false,
+      sapName: "newtab_searchbar",
+    }),
+    matches: [],
+  });
+
+  info("Check whether prefs don't disable it in searchbar");
+  let context = createContext("", { isPrivate: false, sapName: "searchbar" });
+  await check_results({
+    context,
+    matches: [
+      makeRecentSearchResult(context, defaultEngine, "Joy Formidable"),
+      makeRecentSearchResult(context, defaultEngine, "Glasgow Weather"),
+      makeRecentSearchResult(context, defaultEngine, "Bob Vylan"),
+    ],
+  });
 });
 
 add_task(async function test_most_recent_shown() {

@@ -480,20 +480,29 @@ void RestyleManager::RestyleForInsertOrChange(nsIContent* aChild) {
   }
 }
 
-void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild) {
+void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
+                                          const ContentRemoveInfo& aInfo) {
   auto* container = aOldChild->GetParentNode();
   MOZ_ASSERT(container);
 
   // Computed style data isn't useful for detached nodes, and we'll need to
-  // recompute it anyway if we ever insert the nodes back into a document.
+  // recompute it anyway if we ever insert the nodes back into a document. We do
+  // need to keep our data for moveBefore().
   if (auto* element = Element::FromNode(aOldChild)) {
-    RestyleManager::ClearServoDataFromSubtree(element);
+    const bool preserveRootData =
+        aInfo.mNewParent && aInfo.mNewParent->IsElement() &&
+        aInfo.mNewParent->AsElement()->HasServoData() &&
+        !Servo_Element_IsDisplayNone(aInfo.mNewParent->AsElement());
+    ClearServoDataFromSubtree(element, IncludeRoot(!preserveRootData));
     // If this element is undisplayed or may have undisplayed descendants, we
     // need to invalidate the cache, since there's the unlikely event of those
     // elements getting destroyed and their addresses reused in a way that we
     // look up the cache with their address for a different element before it's
     // invalidated.
     IncrementUndisplayedRestyleGeneration();
+    if (preserveRootData) {
+      PostRestyleEvent(element, RestyleHint::RestyleSubtree(), nsChangeHint(0));
+    }
   }
 
   // This is called with anonymous nodes explicitly by editor and view
@@ -946,6 +955,18 @@ static bool RecomputePosition(nsIFrame* aFrame) {
     } else {
       MOZ_ASSERT(display->IsRelativelyPositionedStyle(),
                  "Unexpected type of positioning");
+      // Percentage block-axis insets might get treated as auto if the bsize is
+      // indefinite during reflow, but we can't easily know that from here, so
+      // reflow instead.
+      const auto* pos = aFrame->StylePosition();
+      const auto params = AnchorPosOffsetResolutionParams::UseCBFrameSize(
+          AnchorPosResolutionParams::From(aFrame));
+      const WritingMode cbWM = aFrame->GetContainingBlock()->GetWritingMode();
+      for (const auto side : {LogicalSide::BStart, LogicalSide::BEnd}) {
+        if (pos->GetAnchorResolvedInset(side, cbWM, params)->HasPercent()) {
+          return false;
+        }
+      }
       for (nsIFrame* cont = aFrame; cont;
            cont = nsLayoutUtils::GetNextContinuationOrIBSplitSibling(cont)) {
         nsIFrame* cb = cont->GetContainingBlock();
@@ -1028,11 +1049,11 @@ static bool RecomputePosition(nsIFrame* aFrame) {
   availSize.BSize(frameWM) = NS_UNCONSTRAINEDSIZE;
 
   ViewportFrame* viewport = do_QueryFrame(parentFrame);
-  nsSize cbSize =
-      viewport
-          ? viewport->GetContainingBlockAdjustedForScrollbars(parentReflowInput)
-                .Size()
-          : aFrame->GetContainingBlock()->GetSize();
+  nsSize cbSize = viewport ? viewport
+                                 ->GetContainingBlockAdjustedForScrollbars(
+                                     parentReflowInput, aFrame)
+                                 .Size()
+                           : aFrame->GetContainingBlock()->GetSize();
   const nsMargin& parentBorder =
       parentReflowInput.mStyleBorder->GetComputedBorder();
   cbSize -= nsSize(parentBorder.LeftRight(), parentBorder.TopBottom());
@@ -1210,10 +1231,9 @@ static nsIFrame* ContainingBlockForFrame(nsIFrame* aFrame) {
     return insertionFrame;
   }
   // Generally frames with a different insertion frame are hard to deal with,
-  // but scrollframes are easy because the containing block is just the
-  // insertion frame.
-  if (aFrame->IsScrollContainerFrame()) {
-    return insertionFrame;
+  // but scrollframes use the scrolled frame.
+  if (ScrollContainerFrame* sf = do_QueryFrame(aFrame)) {
+    return sf->GetScrolledFrame();
   }
   // Table cell frames are also easy because the containing block is
   // the frame itself.
@@ -1671,7 +1691,7 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
 
   MaybeClearDestroyedFrames maybeClear(mDestroyedFrames);
   if (!mDestroyedFrames) {
-    mDestroyedFrames = MakeUnique<nsTHashSet<const nsIFrame*>>();
+    mDestroyedFrames = std::make_unique<nsTHashSet<const nsIFrame*>>();
   }
 
   AUTO_PROFILER_LABEL("RestyleManager::ProcessRestyledFrames", LAYOUT);
@@ -1728,15 +1748,6 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
     // skip any frame that has been destroyed due to a ripple effect
     if (frame && mDestroyedFrames->Contains(frame)) {
       continue;
-    }
-
-    if (frame && frame->GetContent() != content) {
-      // XXXbz this is due to image maps messing with the primary frame of
-      // <area>s.  See bug 135040.  Remove this block once that's fixed.
-      frame = nullptr;
-      if (!(hint & nsChangeHint_ReconstructFrame)) {
-        continue;
-      }
     }
 
     TryToDealWithScrollbarChange(hint, content, frame, presContext);
@@ -2902,13 +2913,6 @@ bool RestyleManager::ProcessPostTraversal(Element* aElement,
   RefPtr<ComputedStyle> upToDateStyleIfRestyled =
       wasRestyled ? ServoStyleSet::ResolveServoStyle(*aElement) : nullptr;
 
-  // We should really fix the weird primary frame mapping for image maps
-  // (bug 135040)...
-  if (styleFrame && styleFrame->GetContent() != aElement) {
-    MOZ_ASSERT(styleFrame->IsImageFrameOrSubclass());
-    styleFrame = nullptr;
-  }
-
   // Handle lazy frame construction by posting a reconstruct for any lazily-
   // constructed roots.
   if (aElement->HasFlag(NODE_NEEDS_FRAME)) {
@@ -3321,7 +3325,7 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
     doc->ClearServoRestyleRoot();
     ClearSnapshots();
 
-    while (!currentChanges.IsEmpty()) {
+    do {
       ProcessRestyledFrames(currentChanges);
       MOZ_ASSERT(currentChanges.IsEmpty());
       for (ReentrantChange& change : newChanges) {
@@ -3337,7 +3341,7 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
                                     change.mContent, change.mHint);
       }
       newChanges.Clear();
-    }
+    } while (!currentChanges.IsEmpty());
 
     mReentrantChanges = nullptr;
 

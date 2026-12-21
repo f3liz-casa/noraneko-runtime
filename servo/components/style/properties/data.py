@@ -646,6 +646,7 @@ class Longhand(Property):
                 "ImageDecoding",
                 "ImageRendering",
                 "Inert",
+                "Interactivity",
                 "PositionArea",
                 "PositionAreaKeyword",
                 "PositionProperty",
@@ -1227,6 +1228,8 @@ class PropertyRestrictions:
                 "line-height",
                 # Kinda like css-backgrounds?
                 "background-blend-mode",
+                # Not yet in css-text spec, but coming
+                "text-autospace-size",
             ]
             + PropertyRestrictions.shorthand(data, "padding")
             + PropertyRestrictions.shorthand(data, "margin")
@@ -1260,6 +1263,8 @@ class PropertyRestrictions:
                 "line-height",
                 # Kinda like css-backgrounds?
                 "background-blend-mode",
+                # Not yet in css-text spec, but coming
+                "text-autospace-size",
             ]
             + PropertyRestrictions.spec(data, "css-fonts")
             + PropertyRestrictions.spec(data, "css-backgrounds")
@@ -1357,7 +1362,6 @@ class PropertyRestrictions:
                 "background-blend-mode",
             ]
             + PropertyRestrictions.shorthand(data, "text-decoration")
-            + PropertyRestrictions.shorthand(data, "text-wrap")
             + PropertyRestrictions.shorthand(data, "white-space")
             + PropertyRestrictions.shorthand(data, "background")
             + PropertyRestrictions.shorthand(data, "outline")

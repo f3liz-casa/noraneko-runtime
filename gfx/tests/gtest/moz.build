@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
     "TestConvolutionFilter.cpp",
     "TestCoord.cpp",
     "TestCopyPlane.cpp",
+    "TestDrawEventRecording.cpp",
     "TestFilterNodeSoftware.cpp",
     "TestFontFallback.cpp",
     "TestFontOverlapPrevention.cpp",
@@ -21,11 +22,13 @@ UNIFIED_SOURCES += [
     "TestImageAddressableSize.cpp",
     "TestMatrix.cpp",
     "TestMoz2D.cpp",
+    "TestNVImage.cpp",
     "TestPlanarYCbCrImage.cpp",
     "TestPoint.cpp",
     "TestPolygon.cpp",
     "TestQcms.cpp",
     "TestRegion.cpp",
+    "TestRemoteTextureMap.cpp",
     "TestSkipChars.cpp",
     "TestSwizzle.cpp",
     "TestTextures.cpp",
@@ -43,12 +46,22 @@ if CONFIG["OS_TARGET"] != "Android":
         "TestRect.cpp",
     ]
 
+if CONFIG["OS_TARGET"] == "WINNT":
+    SOURCES += [
+        "TestFontPathSet.cpp",
+    ]
+
 if CONFIG["OS_TARGET"] == "Darwin":
     # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
     # which would make Rect/Point/Size ambiguous in all subsequent unified files.
     SOURCES += [
         "TestMacIOSurfaceHelpers.cpp",
         "TestNativeLayerCA.mm",
+    ]
+
+if CONFIG["OS_ARCH"] == "WINNT":
+    SOURCES += [
+        "TestRenderD3D11TextureHost.cpp",
     ]
 
 UNIFIED_SOURCES += [

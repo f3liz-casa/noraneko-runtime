@@ -68,6 +68,7 @@
 #include "mozilla/dom/NodeInfo.h"
 #include "mozilla/dom/ReferrerPolicyBinding.h"
 #include "mozilla/dom/ScriptSettings.h"
+#include "mozilla/dom/UnbindContext.h"
 #include "mozilla/dom/XULBroadcastManager.h"
 #include "mozilla/dom/XULCommandEvent.h"
 #include "mozilla/dom/XULElementBinding.h"
@@ -349,7 +350,7 @@ nsXULElement::XULFocusability nsXULElement::GetXULFocusability(
     // A disabled element cannot be focused and is not part of the tab order
     bool disabled;
     xulControl->GetDisabled(&disabled);
-    if (disabled) {
+    if (disabled && !(aFlags & IsFocusableFlags::IgnoreDisabled)) {
       return XULFocusability::NeverFocusable();
     }
     result.mDefaultFocusable = true;
@@ -530,6 +531,15 @@ static bool NeedTooltipSupport(const nsXULElement& aXULElement) {
          aXULElement.GetBoolAttr(nsGkAtoms::tooltiptext);
 }
 
+// Makes the next key event rebuild the handlers of aKeyset, if it is a keyset,
+// after one of its key elements was added, removed or changed.
+static void InvalidateKeysetHandlers(nsINode* aKeyset) {
+  Element* keyset = Element::FromNodeOrNull(aKeyset);
+  if (keyset && keyset->IsXULElement(nsGkAtoms::keyset)) {
+    XULKeySetGlobalKeyListener::InvalidateHandlers(keyset);
+  }
+}
+
 nsresult nsXULElement::BindToTree(BindContext& aContext, nsINode& aParent) {
   nsresult rv = nsStyledElement::BindToTree(aContext, aParent);
   NS_ENSURE_SUCCESS(rv, rv);
@@ -564,6 +574,8 @@ nsresult nsXULElement::BindToTree(BindContext& aContext, nsINode& aParent) {
   if (NodeInfo()->Equals(nsGkAtoms::keyset, kNameSpaceID_XUL)) {
     // Create our XUL key listener and hook it up.
     XULKeySetGlobalKeyListener::AttachKeyHandler(this);
+  } else if (IsXULElement(nsGkAtoms::key)) {
+    InvalidateKeysetHandlers(GetParentNode());
   }
 
   RegUnRegAccessKey(true);
@@ -585,6 +597,9 @@ nsresult nsXULElement::BindToTree(BindContext& aContext, nsINode& aParent) {
 void nsXULElement::UnbindFromTree(UnbindContext& aContext) {
   if (NodeInfo()->Equals(nsGkAtoms::keyset, kNameSpaceID_XUL)) {
     XULKeySetGlobalKeyListener::DetachKeyHandler(this);
+  } else if (IsXULElement(nsGkAtoms::key) && aContext.IsUnbindRoot(this) &&
+             aContext.WasInComposedDoc()) {
+    InvalidateKeysetHandlers(aContext.GetOriginalSubtreeParent());
   }
 
   RegUnRegAccessKey(false);
@@ -725,6 +740,14 @@ void nsXULElement::AfterSetAttr(int32_t aNamespaceID, nsAtom* aName,
       }
       XULBroadcastManager* broadcastManager = doc->GetXULBroadcastManager();
       broadcastManager->AddListener(this);
+    }
+
+    if (IsXULElement(nsGkAtoms::key) &&
+        (aName == nsGkAtoms::key || aName == nsGkAtoms::keycode ||
+         aName == nsGkAtoms::charcode || aName == nsGkAtoms::modifiers ||
+         aName == nsGkAtoms::reserved || aName == nsGkAtoms::event) &&
+        IsInComposedDoc()) {
+      InvalidateKeysetHandlers(GetParentNode());
     }
 
     // XXX need to check if they're changing an event handler: if
@@ -1083,17 +1106,20 @@ nsresult nsXULPrototypeElement::Serialize(
     rv = tmp;
   }
 
+  bool hasL10nId = false;
   nsAutoString attributeValue;
-  size_t i;
-  for (i = 0; i < mAttributes.Length(); ++i) {
+  for (const auto& attr : mAttributes) {
     RefPtr<mozilla::dom::NodeInfo> ni;
-    if (mAttributes[i].mName.IsAtom()) {
+    if (attr.mName.IsAtom()) {
+      auto* atom = attr.mName.Atom();
+      if (atom == nsGkAtoms::datal10nid) {
+        hasL10nId = true;
+      }
       ni = mNodeInfo->NodeInfoManager()->GetNodeInfo(
-          mAttributes[i].mName.Atom(), nullptr, kNameSpaceID_None,
-          nsINode::ATTRIBUTE_NODE);
+          atom, nullptr, kNameSpaceID_None, nsINode::ATTRIBUTE_NODE);
       NS_ASSERTION(ni, "the nodeinfo should already exist");
     } else {
-      ni = mAttributes[i].mName.NodeInfo();
+      ni = attr.mName.NodeInfo();
     }
 
     index = aNodeInfos->IndexOf(ni);
@@ -1103,8 +1129,16 @@ nsresult nsXULPrototypeElement::Serialize(
       rv = tmp;
     }
 
-    mAttributes[i].mValue.ToString(attributeValue);
+    attr.mValue.ToString(attributeValue);
     tmp = aStream->WriteWStringZ(attributeValue.get());
+    if (NS_FAILED(tmp)) {
+      rv = tmp;
+    }
+  }
+
+  // Write the translated bit if appropriate.
+  if (hasL10nId) {
+    tmp = aStream->WriteBoolean(mTranslated);
     if (NS_FAILED(tmp)) {
       rv = tmp;
     }
@@ -1115,8 +1149,7 @@ nsresult nsXULPrototypeElement::Serialize(
   if (NS_FAILED(tmp)) {
     rv = tmp;
   }
-  for (i = 0; i < mChildren.Length(); i++) {
-    nsXULPrototypeNode* child = mChildren[i].get();
+  for (nsXULPrototypeNode* child : mChildren) {
     switch (child->mType) {
       case eType_Element:
       case eType_Text:
@@ -1195,25 +1228,29 @@ nsresult nsXULPrototypeElement::Deserialize(
   if (NS_WARN_IF(NS_FAILED(rv))) return rv;
   int32_t attributes = int32_t(number);
 
+  bool hasL10nId = false;
   if (attributes > 0) {
     mAttributes.AppendElements(attributes);
 
     nsAutoString attributeValue;
     for (size_t i = 0; i < mAttributes.Length(); ++i) {
-      rv = aStream->Read32(&number);
-      if (NS_WARN_IF(NS_FAILED(rv))) return rv;
-      mozilla::dom::NodeInfo* ni = aNodeInfos->SafeElementAt(number, nullptr);
+      MOZ_TRY(aStream->Read32(&number));
+      NodeInfo* ni = aNodeInfos->SafeElementAt(number, nullptr);
       if (!ni) {
         return NS_ERROR_UNEXPECTED;
       }
-
+      if (ni->Equals(nsGkAtoms::datal10nid, kNameSpaceID_None)) {
+        hasL10nId = true;
+      }
       mAttributes[i].mName.SetTo(ni);
-
-      rv = aStream->ReadString(attributeValue);
-      if (NS_WARN_IF(NS_FAILED(rv))) return rv;
-      rv = SetAttrAt(i, attributeValue, aDocumentURI);
-      if (NS_WARN_IF(NS_FAILED(rv))) return rv;
+      MOZ_TRY(aStream->ReadString(attributeValue));
+      MOZ_TRY(SetAttrAt(i, attributeValue, aDocumentURI));
     }
+  }
+
+  mTranslated = false;
+  if (hasL10nId) {
+    MOZ_TRY(aStream->ReadBoolean(&mTranslated));
   }
 
   rv = aStream->Read32(&number);

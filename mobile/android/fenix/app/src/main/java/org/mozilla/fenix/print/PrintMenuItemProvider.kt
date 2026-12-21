@@ -35,25 +35,37 @@ class PrintMenuItemProvider(
     private val target: MenuTarget,
     private val printContent: SessionUseCases.PrintContentUseCase,
 ) : MenuItemProvider {
-    override val itemFlow: StateFlow<MenuItem?> =
-        MutableStateFlow(
-            if (isAndroidAutomotiveAvailable) {
-                null
-            } else {
-                StandardMenuItem(
-                    title = MenuItemTitle(Text.Resource(R.string.browser_menu_print_2)),
-                    icon = MenuItemIconRes(iconsR.drawable.mozac_ic_print_24),
-                    onClickEvent = MenuAction.PrintRequested,
+    override val itemsFlow: StateFlow<List<MenuItem>> =
+        if (target == MenuTarget.CustomizeMenu) {
+            MutableStateFlow(listOf(DEFAULT_MENU_ITEM))
+        } else if (target == MenuTarget.Preview) {
+            MutableStateFlow(listOf(DEFAULT_MENU_ITEM.copy(onClickEvent = MenuAction.PrintRequested)))
+        } else {
+            MutableStateFlow(
+                listOfNotNull(
+                    if (isAndroidAutomotiveAvailable) {
+                        null
+                    } else {
+                        DEFAULT_MENU_ITEM.copy(onClickEvent = MenuAction.PrintRequested)
+                    }
                 )
-            }
-        )
+            )
+        }
 
-    override fun handles(event: MenuEvent) = event == MenuAction.PrintRequested
+    override fun handles(event: MenuEvent) = target != MenuTarget.Preview && (event == MenuAction.PrintRequested)
 
     override fun onEvent(event: MenuEvent, menu: MenuHost) {
         val tabId = target.browserSessionFrom(browserStore.state)?.id ?: return
 
         menu.dismiss()
         printContent(tabId = tabId)
+    }
+
+    companion object {
+        private val DEFAULT_MENU_ITEM =
+            StandardMenuItem(
+                title = MenuItemTitle(Text.Resource(R.string.browser_menu_print_2)),
+                icon = MenuItemIconRes(iconsR.drawable.mozac_ic_print_24),
+            )
     }
 }

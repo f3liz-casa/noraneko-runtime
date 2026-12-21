@@ -10,10 +10,11 @@
 /**
  * @import {UrlbarLoadRequest, URIFixupPrimitives} from "chrome://browser/content/urlbar/UrlbarShared.mjs"
  * @import {Query} from "./UrlbarProvidersManager.sys.mjs"
- * @import {SearchEngine} from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
+ * @import {SearchEngine, SearchSubmissionData} from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
  * @import {SmartbarInput} from "chrome://browser/content/urlbar/SmartbarInput.mjs"
  */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -244,18 +245,26 @@ export var UrlbarUtils = {
    *
    * @param {UrlbarLoadRequest} loadRequest
    *   What to load.
-   * @returns {{url: ?string, postData: ?nsIInputStream}}
-   *   `url` will be null when the search engine wasn't found.
+   * @param {string} [sapSource]
+   *   The search access point, used to select the partner code for an engine
+   *   search.
+   * @returns {{url: ?string, postData: ?nsIInputStream, submission: ?SearchSubmissionData}}
+   *   `url` will be null when the search engine wasn't found. `submission` is
+   *   only set for engine searches.
    */
-  loadRequestToUrl(loadRequest) {
+  loadRequestToUrl(loadRequest, sapSource) {
     if (loadRequest.engineSearch) {
       let { engineName, query } = loadRequest.engineSearch;
       let engine = lazy.SearchService.getEngineByName(engineName);
       if (!engine) {
-        return { url: null, postData: null };
+        return { url: null, postData: null, submission: null };
       }
-      let [url, postData] = this.getSearchQueryUrl(engine, query);
-      return { url, postData };
+      let [url, postData, submission] = this.getSearchQueryUrl(
+        engine,
+        query,
+        sapSource
+      );
+      return { url, postData, submission };
     }
 
     return {
@@ -263,6 +272,7 @@ export var UrlbarUtils = {
       postData: loadRequest.urlLoad.postData
         ? this.getPostDataStream(loadRequest.urlLoad.postData)
         : null,
+      submission: null,
     };
   },
 
@@ -273,13 +283,15 @@ export var UrlbarUtils = {
    *   The engine to generate the query for.
    * @param {string} query
    *   The query string to search for.
-   * @returns {Array}
-   *   Returns an array containing the query url (string) and the
-   *    post data (object).
+   * @param {string} [sapSource]
+   *   The search access point, used to select the partner code.
+   * @returns {[string, ?nsIInputStream, SearchSubmissionData]}
+   *   Returns an array containing the query url, the post data and the
+   *   submission they were taken from.
    */
-  getSearchQueryUrl(engine, query) {
-    let submission = engine.getSubmission(query);
-    return [submission.uri.spec, submission.postData];
+  getSearchQueryUrl(engine, query, sapSource) {
+    let submission = engine.getSubmission(query, null, sapSource);
+    return [submission.uri.spec, submission.postData, submission];
   },
 
   /**
@@ -537,9 +549,18 @@ export var UrlbarUtils = {
    * @param {Window} win
    *   The window reading the clipboard.
    * @returns {Promise<?string>}
-   *   The text, or null if it exceeds the threshold or can't be read.
+   *   The text, or null if it exceeds the threshold, can't be read, or the
+   *   platform is Windows.
    */
   async getClipboardTextIfSmallerThan(threshold, win) {
+    // On Windows, reading the clipboard blocks the main thread until the app
+    // owning it responds, which can hang the browser if that app is
+    // unresponsive. Skip the read until getDataIfSmallerThan is non-blocking
+    // (bug 2097459, bug 1997915).
+    if (AppConstants.platform == "win") {
+      return null;
+    }
+
     let transferable = Cc["@mozilla.org/widget/transferable;1"].createInstance(
       Ci.nsITransferable
     );
@@ -1475,6 +1496,9 @@ UrlbarUtils.RESULT_PAYLOAD_SCHEMA = {
       lastVisit: {
         type: "number",
       },
+      semanticDistance: {
+        type: "number",
+      },
       tabGroup: {
         type: "string",
       },
@@ -1641,6 +1665,9 @@ UrlbarUtils.RESULT_PAYLOAD_SCHEMA = {
       },
       requestId: {
         type: "string",
+      },
+      semanticDistance: {
+        type: "number",
       },
       shouldShowUrl: {
         type: "boolean",
@@ -1983,18 +2010,17 @@ export class UrlbarProvider {
   }
 
   /**
-   * @type {Query}
-   *   This can be used by the provider to check the query is still running
-   *   after executing async tasks:
+   * This can be used by the provider to check the query is still running
+   * after executing async tasks::
    *
-   * ```
    *   let instance = this.queryInstance;
    *   await ...
    *   if (instance != this.queryInstance) {
    *     // Query was canceled or a new one started.
    *     return;
    *   }
-   * ```
+   *
+   * @type {Query}
    */
   queryInstance;
 
@@ -2115,8 +2141,8 @@ export class UrlbarProvider {
    *   {number} selIndex
    *       The index of the picked result.
    *   {string} selType
-   *       The type of the selected result.  See TelemetryEvent.record() in
-   *       UrlbarParentController.sys.mjs.
+   *       The type of the selected result.  See UrlbarSession.record() in
+   *       UrlbarSession.sys.mjs.
    *   {string} provider
    *       The name of the provider that produced the picked result.
    *

@@ -108,9 +108,12 @@ urlbar-result-menu-manage-firefox-suggest2 = Manage { -firefox-suggest-brand-nam
 # user tell Firefox that the location is not accurate. Typically the location
 # will be a city name, or a city name combined with the name of its parent
 # administrative division (e.g., a province, prefecture, or state).
-urlbar-result-menu-report-inaccurate-location2 = Report inaccurate location
-urlbar-result-menu-show-less-frequently2 = Show less frequently
-urlbar-result-menu-dont-show-weather-suggestions2 = Don’t show weather suggestions
+urlbar-result-menu-report-inaccurate-location3 = Report inaccurate location
+    .accesskey = R
+urlbar-result-menu-show-less-frequently3 = Show less frequently
+    .accesskey = f
+urlbar-result-menu-dont-show-weather-suggestions3 = Don’t show weather suggestions
+    .accesskey = n
 
 # Shown in the urlbar input field context menu to dismiss an adaptive autofill
 # suggestion.
@@ -270,8 +273,9 @@ search-one-offs-add-engine =
     .aria-label = Add search engine “{ $engineName }”
 # When more than 5 engines are offered by a web page, they are grouped in a
 # submenu using this as its label.
-search-one-offs-add-engine-menu =
+search-one-offs-add-engine-menu2 =
     .label = Add search engine
+    .accesskey = h
 
 ## Local search mode one-off buttons
 ## Variables:
@@ -809,7 +813,8 @@ urlbar-result-realtime-opt-in-dismiss = Dismiss
 urlbar-result-realtime-opt-in-dismiss-all2 = Don’t show these suggestions
 
 # This string is shown in the result menu.
-urlbar-result-menu-dont-show-market2 = Don’t show market suggestions
+urlbar-result-menu-dont-show-market3 = Don’t show market suggestions
+    .accesskey = n
 
 # A message that replaces a result when the user dismisses Market suggestions.
 urlbar-result-dismissal-acknowledgment-market = Thanks for your feedback. You won’t see market suggestions anymore.
@@ -950,6 +955,14 @@ urlbar-view-context-menu-open-in-window2 = Open in New Window
     .accesskey = N
 urlbar-view-context-menu-open-in-private-window2 = Open in New Private Window
     .accesskey = P
+urlbar-view-context-menu-search-in-tab = Search in New Tab
+    .accesskey = w
+urlbar-view-context-menu-search-in-container-tab = Search in New Container Tab
+    .accesskey = i
+urlbar-view-context-menu-search-in-window = Search in New Window
+    .accesskey = N
+urlbar-view-context-menu-search-in-private-window = Search in New Private Window
+    .accesskey = P
 
 # A checkable menu item that controls whether pressing the Tab key while
 # navigating the address bar results stops on each result's menu button. When
@@ -989,8 +1002,8 @@ urlbar-group-trending =
   .label = Trending on { $engine }
 
 # The result menu labels shown next to trending results.
-urlbar-result-menu-trending-dont-show2 = Don’t show trending searches
-  .accesskey = D
+urlbar-result-menu-trending-dont-show3 = Don’t show trending searches
+    .accesskey = n
 
 # A message that replaces a result when the user dismisses all suggestions of a
 # particular type.
@@ -1285,6 +1298,42 @@ plugin-crashed-notification-submit-button =
     .label = Submit a crash report
     .accesskey = S
 
+## Notification bar shown after the user chooses to visit a site flagged by Safe Browsing
+
+safebrowsing-deceptive-site-message = Deceptive Site!
+safebrowsing-reported-attack-site-message = Reported Attack Site!
+safebrowsing-reported-unwanted-site-message = Reported Unwanted Software Site!
+safebrowsing-reported-harmful-site-message = Reported Harmful Site!
+safebrowsing-get-me-out-of-here-button =
+    .label = Get me out of here!
+    .accesskey = G
+safebrowsing-not-a-deceptive-site-button =
+    .label = This isn’t a deceptive site…
+    .accesskey = D
+safebrowsing-not-an-attack-site-button =
+    .label = This isn’t an attack site…
+    .accesskey = A
+
+## Notification bar shown when a captive portal is blocking network access
+## and requires the user to log in before browsing.
+
+captive-portal-info-message = You must log in to this network before you can access the Internet.
+# Shown in all tabs except the login page tab. Clicking it shows the portal
+# login page tab.
+captive-portal-show-login-page-button =
+    .label = Open network login page
+
+## Notification bar shown when the user tries to visit a local host, but a
+## search page was already loaded for the given word by the time the DNS
+## request recognized it.
+## Variables:
+##   $hostName (String) - The recognized host (for example, “http://example/”).
+
+keyword-uri-fixup-message = Did you mean to go to { $hostName }?
+keyword-uri-fixup-go-to-button =
+    .label = Yes, take me to { $hostName }
+    .accesskey = Y
+
 ## Password save/update panel
 
 panel-save-update-username-2 =
@@ -1506,7 +1555,7 @@ reset-pbm-toolbar-button2 =
     .label = Clear private session
     .tooltiptext = Clear private session
 reset-pbm-panel-heading2 = Clear data and start a fresh private session?
-reset-pbm-panel-description2 = This deletes history, cookies, and all other site data without closing your Private Window.
+reset-pbm-panel-description3 = This clears your history and cookies, and signs you out of sites. Your Private Windows will close, and a fresh one will open.
 reset-pbm-panel-always-ask-checkbox =
      .label = Always ask me
      .accesskey = A
@@ -1521,8 +1570,8 @@ reset-pbm-panel-complete = Private session data deleted
 ## Fire button. Clears the whole browsing session, then closes every window and
 ## opens a new one.
 
-fire-button-toolbar-button =
-    .label = Delete some or all of your browsing data
+fire-button-toolbar-button2 =
+    .label = Delete some or all data
     .tooltiptext = Delete some or all of your browsing data
 fire-button-panel-heading = Delete all browsing data?
 fire-button-panel-description = This deletes history, cookies, and site data. You’ll be signed out of sites. This window will close, and { -brand-short-name } will open a new one.
@@ -1656,6 +1705,29 @@ file-picker-crashed-show-in-folder =
     .label = Show in Folder
     .accessKey = F
 
+## Unsigned add-ons notification
+
+unsigned-addons-disabled-message = One or more installed add-ons cannot be verified and have been disabled.
+unsigned-addons-disabled-learn-more =
+    .label = Learn More
+    .accesskey = L
+
+## Process hang notification ("ProcessHangMonitor.sys.mjs")
+
+process-hang-selected-tab-message = This page is slowing down { -brand-short-name }. To speed up your browser, stop this page.
+process-hang-nonspecific-tab-message = A web page is slowing down { -brand-short-name }. To speed up your browser, stop that page.
+# Variables:
+#   $title (String): the title of the tab.
+process-hang-specific-tab-message = “{ $title }” is slowing down { -brand-short-name }. To speed up your browser, stop that page.
+# Variables:
+#   $addonName (String): the name of the extension.
+process-hang-addon-message = “{ $addonName }” is slowing down { -brand-short-name }. To speed up your browser, stop that extension.
+process-hang-addon-learn-more =
+    .value = Learn more
+process-hang-stop-button =
+    .label = Stop
+    .accesskey = S
+
 ## Onboarding Finish Setup checklist
 
 onboarding-aw-finish-setup-button =
@@ -1693,6 +1765,10 @@ trustpanel-etp-toggle-off =
 
 trustpanel-etp-description-enabled = If something looks broken on this site, try turning off protections.
 trustpanel-etp-description-disabled = { -brand-product-name } thinks companies should follow you less. We block as many trackers as we can when you turn on protections.
+
+trustpanel-trackercount-label = Show trackers blocked in address bar
+trustpanel-trackercount-toggle =
+    .aria-label = Show trackers blocked in address bar
 
 trustpanel-connection-label-secure = Connection secure
 trustpanel-connection-label-insecure = Connection not secure

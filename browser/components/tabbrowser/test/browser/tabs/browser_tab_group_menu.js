@@ -86,6 +86,7 @@ add_task(async function test_tabGroupCreatePanel() {
   };
 
   let group = await openCreatePanel();
+  let swatches = tabgroupPanel.querySelector(".tab-group-editor-swatches");
   Assert.equal(tabgroupPanel.state, "open", "Create panel is visible");
   Assert.ok(tabgroupEditor.createMode, "Group editor is in create mode");
   // Edit panel should be populated with correct group details
@@ -100,7 +101,7 @@ add_task(async function test_tabGroupCreatePanel() {
     "Create panel's input populated with correct name"
   );
   Assert.equal(
-    tabgroupPanel.querySelector("input[name='tab-group-color']:checked").value,
+    swatches.value,
     group.color,
     "Create panel's colorpicker has correct color pre-selected"
   );
@@ -146,16 +147,24 @@ add_task(async function test_tabGroupCreatePanel() {
     "Shopping",
     "Group label changed when input value changed"
   );
+  // moz-visual-picker-item re-dispatches click on its host, which has no
+  // accessible of its own.
+  AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
   tabgroupPanel.querySelector("#tab-group-editor-swatch-red").click();
+  AccessibilityUtils.resetEnv();
   Assert.equal(
     group.color,
     "red",
     "Group color changed to red after clicking red swatch"
   );
   Assert.equal(
-    tabgroupPanel.querySelector("input[name='tab-group-color']:checked").value,
+    swatches.value,
     "red",
     "Red swatch radio selected after clicking red swatch"
+  );
+  Assert.ok(
+    tabgroupPanel.querySelector("#tab-group-editor-swatch-red").checked,
+    "Red swatch item is checked after clicking red swatch"
   );
 
   info(
@@ -378,6 +387,8 @@ add_task(async function test_saveDisabledForUnimportantGroup() {
 });
 
 add_task(async function test_saveAndCloseGroup() {
+  // Suppress the confirmation hint so it doesn't bleed into the next test.
+  await SpecialPowers.pushPrefEnv({ set: [[SAVE_HINT_SHOWN_COUNT_PREF, 3]] });
   const triggerHandler = sinon.stub();
   const tabGroupSavedTrigger = ASRouterTriggerListeners.get("tabGroupSaved");
   tabGroupSavedTrigger.uninit();
@@ -444,6 +455,7 @@ add_task(async function test_saveAndCloseGroup() {
 
   BrowserTestUtils.removeTab(tab);
   tabGroupSavedTrigger.uninit();
+  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -619,6 +631,7 @@ add_task(async function test_implicitSave_doesNotShowConfirmationHint() {
 add_task(async function test_saveAndCloseGroup_confirmationHintCappedAtThree() {
   await SpecialPowers.pushPrefEnv({ set: [[SAVE_HINT_SHOWN_COUNT_PREF, 0]] });
   let showSpy = sinon.spy(window.ConfirmationHint, "show");
+  let panel = window.ConfirmationHint._panel;
 
   for (let i = 1; i <= 4; i++) {
     let tab = await addTab("about:mozilla");
@@ -628,6 +641,14 @@ add_task(async function test_saveAndCloseGroup_confirmationHintCappedAtThree() {
     });
     await TabGroupTestUtils.saveAndCloseTabGroup(group);
     SessionStore.forgetSavedTabGroup(group.id);
+    // Showing the hint again while it is still opening leaves a stray
+    // auto-hide timer that can close a later test's hint.
+    if (i <= 3) {
+      await TestUtils.waitForCondition(
+        () => panel.state == "open",
+        "Confirmation hint is open"
+      );
+    }
   }
 
   Assert.equal(
@@ -642,7 +663,6 @@ add_task(async function test_saveAndCloseGroup_confirmationHintCappedAtThree() {
   );
 
   // Close the last confirmation hint so it doesn't bleed into the next test
-  let panel = window.ConfirmationHint._panel;
   if (panel.state != "closed") {
     let hidden = BrowserTestUtils.waitForPopupEvent(panel, "hidden");
     panel.hidePopup();
@@ -742,6 +762,7 @@ add_task(
 
     await assertSaveAndCloseHintAnchor("tab-groups-button");
 
+    CustomizableUI.removeWidgetFromArea("tab-groups-button");
     CustomizableUI.destroyWidget("tab-groups-button");
     await SpecialPowers.popPrefEnv();
   }
@@ -816,17 +837,12 @@ add_task(async function test_copyAllLinksInGroup_singleTab() {
 });
 
 /**
- * Tests that the swatches are positioned within tab-group-properties-and-actions
- * when Nova is disabled.
+ * Tests that the swatches are positioned before the name field.
  */
-add_task(async function test_swatchLayoutDefault() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.nova.enabled", false]],
-  });
-
+add_task(async function test_swatchLayout() {
   let { tabgroupEditor, group } = await createTabGroupAndOpenEditPanel(
     [],
-    "test_swatchLayoutDefault"
+    "test_swatchLayout"
   );
   let tabgroupPanel = tabgroupEditor.panel;
   let swatches = tabgroupPanel.querySelector(".tab-group-editor-swatches");
@@ -835,86 +851,48 @@ add_task(async function test_swatchLayoutDefault() {
     "#tab-group-properties-and-actions"
   );
 
-  Assert.notEqual(
+  Assert.equal(
     swatches.nextElementSibling,
     nameContainer,
-    "Swatches are not directly above the name field"
+    "Swatches are directly above the name field"
   );
-  Assert.equal(
+  Assert.notEqual(
     swatches.parentElement,
     propertiesActions,
-    "Swatches are in the properties-and-actions container"
+    "Swatches are not in the properties-and-actions container"
   );
 
   let panelHidden = BrowserTestUtils.waitForPopupEvent(tabgroupPanel, "hidden");
   tabgroupPanel.hidePopup();
   await panelHidden;
-
   await removeTabGroup(group);
-  await SpecialPowers.popPrefEnv();
 });
 
 /**
- * Tests that the swatches are positioned before the name field
- * when Nova is enabled, and that their positions are restored
- * when Nova is disabled.
+ * Tests that the color picker is only built once the editor is first opened,
+ * so that opening a window doesn't pay for it.
  */
-add_task(async function test_swatchLayoutNova() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.nova.enabled", true]],
+add_task(async function test_swatchesBuiltOnFirstOpen() {
+  let win = await BrowserTestUtils.openNewBrowserWindow();
+  let tabgroupEditor = win.document.getElementById("tab-group-editor");
+  Assert.ok(
+    !tabgroupEditor.querySelector("moz-visual-picker"),
+    "Color picker isn't built when the window opens"
+  );
+
+  let tab = BrowserTestUtils.addTab(win.gBrowser, "about:blank");
+  let panelShown = BrowserTestUtils.waitForPopupEvent(
+    tabgroupEditor.panel,
+    "shown"
+  );
+  win.gBrowser.addTabGroup([tab], {
+    metricsContext: win.gBrowser.TabMetrics.userTriggeredContext(),
   });
-
-  let { tabgroupEditor, group } = await createTabGroupAndOpenEditPanel(
-    [],
-    "test_swatchLayoutNova"
-  );
-  let tabgroupPanel = tabgroupEditor.panel;
-  let swatches = tabgroupPanel.querySelector(".tab-group-editor-swatches");
-  let nameContainer = tabgroupPanel.querySelector(".tab-group-editor-name");
-  let propertiesActions = tabgroupPanel.querySelector(
-    "#tab-group-properties-and-actions"
-  );
-
-  Assert.equal(
-    swatches.nextElementSibling,
-    nameContainer,
-    "Swatches are directly above the name field when Nova is enabled"
-  );
-  Assert.notEqual(
-    swatches.parentElement,
-    propertiesActions,
-    "Swatches are not in the properties-and-actions container when Nova is enabled"
-  );
-
-  let panelHidden = BrowserTestUtils.waitForPopupEvent(tabgroupPanel, "hidden");
-  tabgroupPanel.hidePopup();
-  await panelHidden;
-  await SpecialPowers.popPrefEnv();
-
-  // Verify layout is restored when we re-open the panel and disable Nova.
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.nova.enabled", false]],
-  });
-
-  let panelShown = BrowserTestUtils.waitForPopupEvent(tabgroupPanel, "shown");
-  tabgroupEditor.openEditModal(group);
   await panelShown;
-
-  Assert.notEqual(
-    swatches.nextElementSibling,
-    nameContainer,
-    "Swatches are not directly above the name field after disabling Nova"
-  );
-  Assert.equal(
-    swatches.parentElement,
-    propertiesActions,
-    "Swatches are back in the properties-and-actions container after disabling Nova"
+  Assert.ok(
+    tabgroupEditor.querySelector("moz-visual-picker.tab-group-editor-swatches"),
+    "Color picker is built once the editor opens"
   );
 
-  panelHidden = BrowserTestUtils.waitForPopupEvent(tabgroupPanel, "hidden");
-  tabgroupPanel.hidePopup();
-  await panelHidden;
-
-  await removeTabGroup(group);
-  await SpecialPowers.popPrefEnv();
+  await BrowserTestUtils.closeWindow(win);
 });

@@ -36,6 +36,9 @@ import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.ipprotection.FakeIPProtectionPromptRepository
+import org.mozilla.fenix.ipprotection.store.IPProtectionPromptState.PromptDetails
+import org.mozilla.fenix.nimbus.FxNimbus
+import org.mozilla.fenix.nimbus.IpProtection
 import org.mozilla.fenix.onboarding.OnboardingReason
 import org.mozilla.fenix.onboarding.OnboardingTelemetryRecorder
 import org.mozilla.fenix.onboarding.view.Action
@@ -64,6 +67,7 @@ class ContinuousOnboardingFeatureTest {
 
     @Before
     fun setup() {
+        FxNimbus.features.ipProtection.withCachedValue(IpProtection(promoDeadline = "", dataLimitGigabyte = 50))
         activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().get()
         settings = Settings(testContext)
         telemetryRecorder =
@@ -374,7 +378,7 @@ class ContinuousOnboardingFeatureTest {
     fun `WHEN stage is DAY_7 AND eligibility and account become ready AND repository allows THEN navigateToIpProtection is invoked and seventh day timestamp is saved`() =
         runTest(testDispatcher) {
             settings.continuousOnboardingFeatureEnabled = true
-            var navigateToIpProtectionInvoked = false
+            var actualPromptDetails: PromptDetails? = null
             val feature =
                 ContinuousOnboardingFeature(
                     activity = activity,
@@ -388,17 +392,21 @@ class ContinuousOnboardingFeatureTest {
                         IPProtectionOnboardingConfig(
                             store = ipProtectionStore,
                             promptRepository = ipProtectionPromptRepository,
-                            navigateToIpProtection = { navigateToIpProtectionInvoked = true },
+                            navigateToIpProtection = { promptDetails ->
+                                actualPromptDetails = promptDetails
+                            },
                         ),
                     ipProtectionMainDispatcher = testDispatcher,
                 )
 
             feature.start()
-            ipProtectionStore.dispatch(IPProtectionAction.EligibilityChanged(EligibilityStatus.Eligible))
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.NoAccount))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.EligibilityAction.EligibilityChanged(EligibilityStatus.Eligible)
+            )
+            ipProtectionStore.dispatch(IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.NoAccount))
             testDispatcher.scheduler.advanceUntilIdle()
 
-            assertTrue(navigateToIpProtectionInvoked)
+            assertEquals(PromptDetails.Regular(50), actualPromptDetails)
             assertEquals(dateTimeProvider.currentTimeMillis(), settings.seventhDayOnboardingCompletedTimestamp)
         }
 
@@ -426,8 +434,10 @@ class ContinuousOnboardingFeatureTest {
                 )
 
             feature.start()
-            ipProtectionStore.dispatch(IPProtectionAction.EligibilityChanged(EligibilityStatus.Eligible))
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.NoAccount))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.EligibilityAction.EligibilityChanged(EligibilityStatus.Eligible)
+            )
+            ipProtectionStore.dispatch(IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.NoAccount))
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertFalse(navigateToIpProtectionInvoked)
@@ -461,12 +471,16 @@ class ContinuousOnboardingFeatureTest {
                 )
 
             feature.start()
-            ipProtectionStore.dispatch(IPProtectionAction.EligibilityChanged(EligibilityStatus.Eligible))
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.NoAccount))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.EligibilityAction.EligibilityChanged(EligibilityStatus.Eligible)
+            )
+            ipProtectionStore.dispatch(IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.NoAccount))
             testDispatcher.scheduler.advanceUntilIdle()
 
             ipProtectionPromptRepository.canShowIPProtectionPrompt = false
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.Authenticated))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.Authenticated)
+            )
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertEquals(1, navigateToIpProtectionCount)
@@ -499,7 +513,7 @@ class ContinuousOnboardingFeatureTest {
                     )
 
                 feature.start()
-                store.dispatch(IPProtectionAction.EligibilityChanged(ineligibleStatus))
+                store.dispatch(IPProtectionAction.EligibilityAction.EligibilityChanged(ineligibleStatus))
                 testDispatcher.scheduler.advanceUntilIdle()
 
                 assertFalse(navigateToIpProtectionInvoked)
@@ -535,8 +549,10 @@ class ContinuousOnboardingFeatureTest {
 
             feature.start()
             feature.stop()
-            ipProtectionStore.dispatch(IPProtectionAction.EligibilityChanged(EligibilityStatus.Eligible))
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.NoAccount))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.EligibilityAction.EligibilityChanged(EligibilityStatus.Eligible)
+            )
+            ipProtectionStore.dispatch(IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.NoAccount))
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertFalse(navigateToIpProtectionInvoked)
@@ -570,8 +586,10 @@ class ContinuousOnboardingFeatureTest {
             feature.start()
             feature.stop()
             feature.start()
-            ipProtectionStore.dispatch(IPProtectionAction.EligibilityChanged(EligibilityStatus.Eligible))
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.NoAccount))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.EligibilityAction.EligibilityChanged(EligibilityStatus.Eligible)
+            )
+            ipProtectionStore.dispatch(IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.NoAccount))
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertTrue(navigateToIpProtectionInvoked)
@@ -625,8 +643,10 @@ class ContinuousOnboardingFeatureTest {
                 )
 
             feature.start()
-            ipProtectionStore.dispatch(IPProtectionAction.EligibilityChanged(EligibilityStatus.Eligible))
-            ipProtectionStore.dispatch(IPProtectionAction.AccountStateChanged(AccountStatus.NoAccount))
+            ipProtectionStore.dispatch(
+                IPProtectionAction.EligibilityAction.EligibilityChanged(EligibilityStatus.Eligible)
+            )
+            ipProtectionStore.dispatch(IPProtectionAction.AccountAction.AccountStateChanged(AccountStatus.NoAccount))
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertFalse(navigateToIpProtectionInvoked)

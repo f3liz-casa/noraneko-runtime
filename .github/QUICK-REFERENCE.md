@@ -1,6 +1,6 @@
 # Quick Reference
 
-The long version is [README.md](README.md).
+The long version is [MAINTAINING.md](MAINTAINING.md).
 
 ## Common tasks
 
