@@ -73,7 +73,7 @@ jobs:
               
               // Filter caches larger than threshold
               console.log('🔍 Analyzing cache sizes...');
-              const largeCaches = caches.filter(cache => cache.size_in_bytes > sizeThresholdBytes);
+              const largeCaches = caches.filter(cache => cache.size_in_bytes > sizeThresholdBytes && !cache.key.startsWith('thinlto-'));
               
               if (largeCaches.length === 0) {
                 console.log(`✅ No caches found larger than ${sizeThresholdMB} MB`);
