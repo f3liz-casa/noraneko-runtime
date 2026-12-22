@@ -37,6 +37,8 @@ This repository is the Firefox source plus Noraneko's changes.
 | `scripts/`, `assets/` | helper scripts, branding |
 | `workflows/` | build and upstream sync |
 
+How the overlays, CI and releases fit together: [MAINTAINING.md](MAINTAINING.md) ([quick reference](QUICK-REFERENCE.md)).
+
 ## License
 
 Noraneko sources: [MPL 2.0](LICENSE). Firefox sources: [LICENSE](../LICENSE).
