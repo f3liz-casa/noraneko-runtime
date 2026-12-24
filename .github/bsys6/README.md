@@ -44,8 +44,9 @@ prepare -> bootstrap -> source -> build -> package
 | `TARGET` | linux | Target platform: linux, windows |
 | `ARCH` | x86_64 | Architecture: x86_64, aarch64 |
 | `DEBUG` | false | Enable debug build |
-| `PGO` | false | Enable Profile-Guided Optimization |
-| `PGO_MODE` | - | PGO mode: generate, use |
+| `PGO` | false | Profile-Guided Optimization. On Linux it uses the profile Mozilla recorded for the same release (`src/utils/pgo_profile.sh`) |
+| `PGO_MODE` | use | PGO mode: use, generate (instrumented build) |
+| `PGO_PROFILE_PATH` | - | Absolute path to your own merged profile, instead of Mozilla's |
 | `BUILD_JOBS` | 3/4 of CPUs | Number of parallel build jobs |
 | `VERBOSE` | false | Enable verbose output |
 
@@ -95,8 +96,8 @@ TARGET=linux ARCH=aarch64 ./bsys6 prepare build package
 # Windows cross-compilation
 TARGET=windows ./bsys6 prepare build package
 
-# PGO profile generation
-TARGET=linux PGO=true PGO_MODE=generate ./bsys6 build package
+# PGO, with Mozilla's profile for this release
+TARGET=linux PGO=true ./bsys6 prepare build package
 
 # Just rebuild (skip prepare)
 ./bsys6 build package

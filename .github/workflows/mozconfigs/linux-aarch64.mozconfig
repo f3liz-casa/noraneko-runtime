@@ -3,9 +3,7 @@
 ac_add_options --with-app-name=noraneko
 ac_add_options --with-app-basename=Noraneko
 # ac_add_options --disable-updater
-# PGO は tests が要る。
-# https://searchfox.org/firefox-release/search?q=intl_compare_against_brokered_complex_line_breaks&path=&case=true&regexp=false
-[ "${PGO:-}" = true ] || ac_add_options --disable-tests
+ac_add_options --disable-tests
 # 配布物からは package で消えるので、作らない。
 ac_add_options --disable-debug-symbols
 ac_add_options --disable-crashreporter
