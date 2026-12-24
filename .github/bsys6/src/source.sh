@@ -76,31 +76,43 @@ EOF
 
   # Add PGO options
   if [ "${PGO:-}" == "true" ]; then
-    export MOZ_PGO=1
-    if [ "${PGO_MODE:-}" == "generate" ]; then
+    if [ "${PGO_MODE:-use}" == "generate" ]; then
+      export MOZ_PGO=1
       mozconfig="$(cat <<EOF
 $mozconfig
 ac_add_options --enable-profile-generate=cross
 EOF
       )"
-    elif [ "${PGO_MODE:-}" == "use" ]; then
-      PGO_PROFILE_PATH="${PGO_PROFILE_PATH:-$WORKDIR/merged.profdata}"
-      PGO_JARLOG_PATH="${PGO_JARLOG_PATH:-$WORKDIR/en-US.log}"
-      
+    else
+      # PGO_PROFILE_PATH が無ければ、build.sh が Mozilla の profile をここに置く。
+      pgo_profile="${PGO_PROFILE_PATH:-$WORKDIR/pgo/$TARGET-$ARCH.profdata}"
+
       if [ -n "${PGO_PROFILE_URL:-}" ]; then
         echo "-> Downloading PGO profile from $PGO_PROFILE_URL" >&2
-        mkdir -p "$(dirname "$PGO_PROFILE_PATH")"
-        curl -L "$PGO_PROFILE_URL" -o "$PGO_PROFILE_PATH"
+        mkdir -p "$(dirname "$pgo_profile")"
+        curl -fL "$PGO_PROFILE_URL" -o "$pgo_profile"
+      fi
+
+      # Rust の関数名は target ごとに変わる。x86_64 で取った profile は aarch64 の Rust に合わないので、渡さない。
+      pgo_use="--enable-profile-use=cross"
+      if [ "$ARCH" == "aarch64" ] && [ -z "${PGO_PROFILE_PATH:-}" ]; then
+        pgo_use="--enable-profile-use"
       fi
 
       mozconfig="$(cat <<EOF
 $mozconfig
-export MOZ_LTO=cross
-ac_add_options --enable-profile-use=cross
-ac_add_options --with-pgo-profile-path=$PGO_PROFILE_PATH
-ac_add_options --with-pgo-jarlog=$PGO_JARLOG_PATH
+ac_add_options $pgo_use
+ac_add_options --with-pgo-profile-path=$pgo_profile
 EOF
       )"
+
+      if [ -n "${PGO_JARLOG_PATH:-}" ]; then
+        mozconfig="$(cat <<EOF
+$mozconfig
+ac_add_options --with-pgo-jarlog=$PGO_JARLOG_PATH
+EOF
+        )"
+      fi
     fi
   fi
 

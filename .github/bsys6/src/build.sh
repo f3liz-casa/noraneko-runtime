@@ -37,6 +37,10 @@ if [ -d "$BRANDING_ASSETS" ]; then
   cp -r "$BRANDING_ASSETS"/* "$SOURCE/browser/branding/" 2>/dev/null || true
 fi
 
+if [ -n "${pgo_profile:-}" ] && [ -z "${PGO_PROFILE_PATH:-}${PGO_PROFILE_URL:-}" ]; then
+  $BSYS6/utils/pgo_profile.sh "$pgo_profile"
+fi
+
 echo "-> Running 'mach build'" >&2
 
 # Calculate job count (all available CPUs)
