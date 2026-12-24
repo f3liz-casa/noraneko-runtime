@@ -44,7 +44,7 @@ prepare -> bootstrap -> source -> build -> package
 | `TARGET` | linux | Target platform: linux, windows |
 | `ARCH` | x86_64 | Architecture: x86_64, aarch64 |
 | `DEBUG` | false | Enable debug build |
-| `PGO` | false | Profile-Guided Optimization. On Linux it uses the profile Mozilla recorded for the same release (`src/utils/pgo_profile.sh`) |
+| `PGO` | false | Profile-Guided Optimization. On Linux and macOS it uses the profile Mozilla recorded for the same release (`src/utils/pgo_profile.sh`) |
 | `PGO_MODE` | use | PGO mode: use, generate (instrumented build) |
 | `PGO_PROFILE_PATH` | - | Absolute path to your own merged profile, instead of Mozilla's |
 | `BUILD_JOBS` | 3/4 of CPUs | Number of parallel build jobs |

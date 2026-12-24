@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # Mozilla が同じ release で取った PGO profile を、引数の path に置く。
-# Mozilla の linux-aarch64 も、この x86_64 で取った profile で焼かれている。
+# linux-aarch64 は、Mozilla も x86_64 で取った profile で焼いている。
 # Mozilla の CI が公開している物を取る。build で読むだけで、repo にも産物にも入れない。
 set -eu
 set -o pipefail
@@ -11,10 +11,15 @@ source $BSYS6/exports/version.sh
 
 out="$1"
 
-if [ "$TARGET" != "linux" ]; then
-  echo "Error: the upstream PGO profile is only wired up for linux" >&2
+case "$TARGET-$ARCH" in
+linux-*) job=linux64-profile ;;
+macos-x86_64) job=macosx64-profile ;;
+macos-aarch64) job=macosx64-aarch64-profile ;;
+*)
+  echo "Error: the upstream PGO profile is not wired up for $TARGET-$ARCH" >&2
   exit 1
-fi
+  ;;
+esac
 
 version="$(cat "$SOURCEDIR/browser/config/version.txt")"
 tag="FIREFOX_${version//./_}_RELEASE"
@@ -24,8 +29,8 @@ if [ -z "$rev" ]; then
   exit 1
 fi
 
-url="https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/gecko.v2.mozilla-release.revision.$rev.firefox.linux64-profile/artifacts/public/build/profdata.tar.xz"
-echo "-> PGO profile: $tag ($rev)" >&2
+url="https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/gecko.v2.mozilla-release.revision.$rev.firefox.$job/artifacts/public/build/profdata.tar.xz"
+echo "-> PGO profile: $job, $tag ($rev)" >&2
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

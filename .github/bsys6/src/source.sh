@@ -93,9 +93,10 @@ EOF
         curl -fL "$PGO_PROFILE_URL" -o "$pgo_profile"
       fi
 
-      # Rust の関数名は target ごとに変わる。x86_64 で取った profile は aarch64 の Rust に合わないので、渡さない。
+      # =cross は Rust にも渡す。aarch64 では、Mozilla の profile と Rust の関数名が合わない
+      # (linux は x86_64 で取った profile。macos は 12,746 個のうち 419 個だけ同じ)ので、渡さない。
       pgo_use="--enable-profile-use=cross"
-      if [ "$ARCH" == "aarch64" ] && [ -z "${PGO_PROFILE_PATH:-}" ]; then
+      if [ "$ARCH" == "aarch64" ] && [ -z "${PGO_PROFILE_PATH:-}${PGO_PROFILE_URL:-}" ]; then
         pgo_use="--enable-profile-use"
       fi
 

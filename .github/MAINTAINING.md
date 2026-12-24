@@ -52,7 +52,7 @@ in subdirectories and are not applied.
 | GitHub | `misc-pull-upstream.yml` | daily 11:40 UTC, manual | Syncs the latest `FIREFOX_*_RELEASE` tag (rsync, keeps `.github/`, `/noraneko/`, `.woodpecker/`), 3-way merges overlays, opens or updates the sync PR |
 | GitHub | `overlay-resolve-conflict.yml` | PR comment `@f3liz-bot resolve` | Applies a conflict resolution to an overlay |
 | GitHub | `autodiff-per-file-pr.yml` | PR comment `@f3liz-bot patch` | Turns source edits on a PR into overlays |
-| GitHub | `runtime-build.yml` | push to `main` (not docs or `.woodpecker/`), manual | bsys6 for linux and macos aarch64 on GitHub's arm runners (macOS SDK from the `xcode-27` runner), uploaded as Actions artifacts. Linux is built with PGO. Does not move `dl.f3liz.casa`'s latest |
+| GitHub | `runtime-build.yml` | push to `main` (not docs or `.woodpecker/`), manual | bsys6 for linux and macos aarch64 on GitHub's arm runners (macOS SDK from the `xcode-27` runner), uploaded as Actions artifacts. Both are built with PGO. Does not move `dl.f3liz.casa`'s latest |
 | GitHub | `bsys6-daily-build.yml` | push to `main`, weekly Sunday 00:00 UTC, manual | GitHub-hosted bsys6 builds (linux, windows, macOS) with optional PGO |
 | GitHub | `bsys6-build.yml` | manual | One bsys6 build with chosen inputs |
 | GitHub | `cleanup-large-caches.yml` | daily 02:00 UTC, manual | Removes large Actions caches |
