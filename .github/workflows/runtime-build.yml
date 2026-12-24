@@ -28,23 +28,36 @@ jobs:
       - id: d
         run: echo "build_date=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
-  sdk:
-    runs-on: xcode-27
+  # Mac の runner は空きがないことが多い。SDK がもう cache にあるなら借りない。
+  sdk-cached:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: cache
         with:
           path: macos-sdk.tar.zst
           key: macos-sdk-27.2
           lookup-only: true
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
+
+  sdk:
+    needs: sdk-cached
+    if: needs.sdk-cached.outputs.hit != 'true'
+    runs-on: xcode-27
+    steps:
+      - run: |
           cd /Applications/Xcode_27.2*.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk
           tar -cf - . | zstd -T0 -q -o "$GITHUB_WORKSPACE/macos-sdk.tar.zst"
+      - uses: actions/cache/save@v4
+        with:
+          path: macos-sdk.tar.zst
+          key: macos-sdk-27.2
 
   build:
     name: ${{ matrix.target }}-aarch64
     needs: [stamp, sdk]
+    if: ${{ !cancelled() && needs.stamp.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.sdk.result) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 355
     strategy:
@@ -54,7 +67,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       ARCH: aarch64
-      PGO: ${{ matrix.target == 'linux' }}
+      PGO: true
       SCCACHE_IDLE_TIMEOUT: 0
       MOZ_BUILD_DATE: ${{ needs.stamp.outputs.build_date }}
 
@@ -91,7 +104,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.SCCACHE_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_AWS_SECRET_ACCESS_KEY }}
         run: |
-          v=0.10.0
+          v=0.20.1
           curl -fsSL "https://github.com/mozilla/sccache/releases/download/v$v/sccache-v$v-aarch64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
           sudo install -m 755 "$RUNNER_TEMP/sccache-v$v-aarch64-unknown-linux-musl/sccache" /usr/local/bin/sccache
           if [ -n "$SCCACHE_BUCKET" ] && sccache --start-server; then
